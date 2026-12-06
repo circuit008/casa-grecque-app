@@ -1,0 +1,267 @@
+# Casa Grecque — Mobile Demo App
+
+A mobile-first web app (PWA) for **Casa Grecque**, the Quebec Greek-restaurant chain. Guests can browse the full menu, order takeout, pay with a demo card, book a table, buy gift cards, request catering, and create an account; staff manage orders and reservations from a locked admin screen.
+
+> **Demo only.** All orders, reservations and sign-ups are demo data written to the owner's own Supabase project — never to the real restaurant's systems. Card payments run in a fake auto-approve demo mode (no real money).
+
+---
+
+## Table of contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Project structure — what every file does](#project-structure--what-every-file-does)
+  - [Frontend](#frontend)
+  - [Backend](#backend)
+- [Run it locally](#run-it-locally)
+- [Environment variables](#environment-variables)
+- [Database setup](#database-setup)
+- [Security](#security)
+- [Manual check](#manual-check)
+- [Known limitations](#known-limitations)
+
+---
+
+## Features
+
+| Area | What it does |
+|------|--------------|
+| **Menu** | 11 real categories from casagrecque.ca (Entrées, Grillades, Poissons, Salades, Pâtes, Duos terre et mer, Assiettes à partager, Desserts, Repas pour enfants, Menu midi, Boissons) — 70+ dishes with photos, descriptions and CAD prices. |
+| **Cart & checkout** | Choose the restaurant before entering checkout details; only Sherbrooke East currently accepts orders. Quebec taxes (TPS 5% + TVQ 9.975%) are computed server-side, with pay-at-pickup or a demo card flow. Online ordering runs Tuesday–Friday 15:00–20:30 and Saturday–Sunday 12:00–20:30 (closed Monday). |
+| **Order history** | Guests see past orders on their phone and can re-order in one tap. Signed-in users see history from their account. |
+| **More & favorites** | A More hub links to restaurant locations, support, order history, favorites, food information, and policies. Its logo is centered in the header. Favorites are saved on the current device; no Supabase table is needed. |
+| **Locations** | Find the closest currently available Casa using device location or a Canadian postal code. The active address is 5787 Rue Sherbrooke E, Montréal, QC H1N 3R5; other listed locations are temporarily unavailable. |
+| **Reservations** | Choose a restaurant first. Reservations require 48 hours' notice and are limited to Tuesday–Friday 15:00–20:30 and Saturday–Sunday 12:00–20:30 (closed Monday); the server enforces the rules. |
+| **Gift cards** | Pick an amount ($25/$50/$75/$100) and "buy" (demo). |
+| **Catering (Le Traiteur)** | Full catering menu + a group-event request form. |
+| **Accounts** | Google or email/password sign-up and login via Supabase Auth (email confirmation supported). Session kept in a secure httpOnly cookie. |
+| **Admin** | Staff screen (locked by an admin key) to list orders/reservations and update statuses (Reçue → Prête, etc.). |
+| **PWA** | Installable to the phone home screen with the Greek-key emblem as its app icon; app-shell caching; offline banner. |
+
+## Tech stack
+
+| Layer | Choice | Why |
+|-------|--------|-----|
+| Frontend | React 19 (Create React App) + Tailwind CSS | Fast mobile UI; public content is read directly from Supabase. |
+| Backend | FastAPI (Python) | Async, typed, auto-validated API. |
+| Database | Supabase (PostgreSQL) via PostgREST | Free hosted Postgres + Auth + Row-Level Security. |
+| Auth | Supabase Auth (email/password) | Secure bcrypt password hashing, email confirmation, httpOnly session cookie set by our backend. |
+| State | React Context (`CartContext`, `AuthContext`, `FavoritesContext`) | Shared cart, session, and device-local favorites. |
+| Payments | Stripe (test mode) + in-app demo checkout | Demo card flow needs no Stripe account. |
+| Icons/UI | lucide-react, sonner toasts, custom brand CSS | Matches Casa Grecque orange/cream brand. |
+
+## Architecture
+
+```
+Phone browser (PWA)
+   │  HTTPS, same origin
+   ▼
+React frontend (frontend/)  ── static build served by CRA / platform
+   ├── public reads → Supabase PostgREST (anon key + read-only RLS)
+   └── protected operations → {REACT_APP_BACKEND_URL}/api/...
+                                  ▼
+                              FastAPI backend (backend/server.py)
+                                  ├── security.py → request limits, admin access, sessions, headers
+                                  ├── database.py → Supabase client (service-role key; server-only)
+                                  ├── seed_data.py → menu/promos/locations/catering content
+                                  └── Stripe webhook (signature-verified)
+                                      │
+                                      ▼
+                                  Supabase (PostgreSQL)
+   ├── tables: menu_categories, menu_items, promos, locations,
+   │           orders, order_items, reservations, club_members, catering_requests
+   └── Supabase Auth (email/password users)
+```
+
+The browser reads menu and promo data directly from Supabase using the public anon key and read-only RLS policies. The single active restaurant and temporarily unavailable locations are app configuration so checkout, reservations, and the locator stay consistent. Orders, reservations, accounts, admin actions, and payment flows still go through FastAPI; the Supabase service-role key and payment secrets stay server-side.
+
+---
+
+## Project structure — what every file does
+
+### Frontend (`frontend/src/`)
+
+**App shell & entry**
+- `index.js` — React root; mounts `<App/>`; registers the service worker in production.
+- `App.js` — top-level router: wraps everything in cart, favorites, auth, and language providers; defines every route and scrolls to the top on navigation.
+- `index.css` — brand design tokens (CSS variables for the orange/cream palette), the Fredoka display font, keyframe animations (hero reveal, marquee, scroll-reveal) and smooth-scroll helpers.
+- `api.js` — single place for data calls: public menu/promos are read from Supabase, restaurant availability comes from app configuration, and protected operations use the backend. Components never build URLs themselves.
+
+**Context (`context/`)**
+- `CartContext.js` — cart state (items, quantities, subtotal) with `addItem`, `updateQty`, `removeItem`, `clearCart`; shows a toast on add.
+- `AuthContext.js` — the signed-in user, kept **in memory only** (no token in localStorage); `signIn` / `signOut`. The session itself lives in an httpOnly cookie set by the backend.
+- `FavoritesContext.js` — favorite menu-item IDs stored in this browser's localStorage; favorites do not sync across devices.
+
+**Components (`components/`)**
+- `AppShell.js` — the mobile frame: sticky `Header`, centered logo on More, bottom tab bar (Accueil, Menu, Réserver, Offres, Panier, Plus), offline banner, cart badge. Language selection is in the More page.
+- `Media.js` — image helpers: dish photo / logo fallback, hero carousel, sliders, promo cards.
+- `lib/images.js` — remote artwork (home banners, content logos, kids page) as Supabase Storage paths. The bundled header wordmark and app icons live in `public/icons/`. Change `IMAGES_BASE` to move buckets.
+
+**Pages (`pages/`)** — one screen per file
+- `HomePage.js` — hero (rotating banner + Casa Grecque logo), marquee, "Apportez votre vin" card, slidable food-menu carousel, offers, gift-card and catering promotions, Club Casa, and location details.
+- `MenuPage.js` — quick links to the kids menu, gift cards, and catering above sticky food-category pills; dish cards and add-to-cart detail sheet.
+- `KidsMenuPage.js` — the kids' menu screen (linked from the kids promo card).
+- `CartPage.js` — cart line items, choose-location-first checkout, Quebec tax totals, payment-method picker (pay-at-pickup vs demo card), order-hours enforcement, and confirmation.
+- `OrdersPage.js` — order history (device-local for guests, account-based when signed in) with one-tap reorder and live "Prête à ramasser!" status.
+- `MorePage.js` — the More hub with sign-in/profile, restaurant links, order history, favorites, policies, language selection, and app footer.
+- `FavoritesPage.js` — saved menu items with remove and add-to-cart actions.
+- `AllergensPage.js` — cautious ingredient highlights plus the official Casa Grecque allergen PDF; the highlights themselves are not a complete allergen declaration.
+- `LegalPage.js` — policy sections and cookie information. Official policy copy and social URLs must be supplied before publication.
+- `ReservationPage.js` — table-booking form + confirmation; enforces the 48-hour rule and restaurant hours.
+- `OffersPage.js` — promos list + Club Casa email signup.
+- `GiftCardsPage.js` — gift-card visual + amount picker + demo purchase.
+- `CateringPage.js` — Le Traiteur catering menu (collapsible sections) + group-event request form.
+- `AccountPage.js` — sign-up / sign-in forms.
+- `AdminPage.js` — staff screen: asks for the admin key, then lists orders & reservations with status buttons.
+- `PaymentResultPage.js` — success/cancel screens after payment; polls the backend until the order is marked paid.
+- `InfoPage.js` — about text, location finder (device location or postal code), available/unavailable locations, tap-to-call, franchise link, and `/admin`.
+
+**Lib (`lib/`)**
+- `orderHistory.js` — guest order history in `localStorage` (`getOrderHistory`, `saveOrderToHistory`, `updateOrderStatus`).
+- `utils.js` — small shared helpers.
+
+### Backend (`backend/`)
+
+- `server.py` — the whole API. Defines the FastAPI app, every `/api/*` route, request/response models (Pydantic), location and business-hours validation, tax calculation, order/reservation/club/catering creation, Supabase-Auth signup/login (issues the httpOnly session cookie), Stripe checkout + webhook, and the admin endpoints.
+- `security.py` — all the protection in one module: the `RateLimitMiddleware`, `SecurityHeadersMiddleware`, httpOnly cookie helpers (`set_session_cookies`, `clear_session_cookies`), the `require_admin` dependency (checks `ADMIN_SECRET`, with lockout after repeated wrong keys), and log scrubbing.
+- `database.py` — creates the backend Supabase client from `SUPABASE_DB_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY`. Public menu and promo reads are made directly from the frontend under read-only RLS policies.
+- `seed_data.py` — the real Casa Grecque content as Python data: `MENU` (11 categories / 70+ dishes), `PROMOS`, `LOCATIONS`, `GIFT_CARD_AMOUNTS`, `CATERING`. On first run the backend seeds these into Supabase if the tables are empty.
+- `requirements.txt` — pinned Python dependencies.
+
+---
+
+## Run it locally
+
+**Prerequisites:** Python 3.11+, Node 18+ (with Yarn), and a free [Supabase](https://supabase.com) project.
+
+### 1. Clone & install
+
+```bash
+git clone <your-private-repo-url>.git
+cd casa-grecque
+
+# Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# Frontend (new terminal)
+cd frontend
+yarn install
+```
+
+### 2. Configure Supabase
+
+Use the Supabase project whose tables, RLS policies, and public `images` Storage bucket are already configured. The local SQL setup and image-upload files were removed after setup. A new Supabase project needs equivalent tables, policies, and Storage assets configured before the app can work.
+
+### 3. Configure environment variables
+
+```bash
+# Backend
+cp backend/.env.example backend/.env
+#   → fill SUPABASE_DB_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ADMIN_SECRET, CORS_ORIGINS
+
+# Frontend
+cp frontend/.env.example frontend/.env
+#   → set REACT_APP_SUPABASE_URL, REACT_APP_SUPABASE_ANON_KEY, REACT_APP_BACKEND_URL
+```
+
+### 4. Start both servers
+
+```bash
+# Backend (from backend/, venv active)
+uvicorn server:app --reload --port 8001
+
+# Frontend (from frontend/)
+yarn start        # → http://localhost:3000
+```
+
+Open **http://localhost:3000**. To open the admin screen, go to **Infos → Accès restaurant** and enter your `ADMIN_SECRET`.
+
+## Google sign-in and phone installation
+
+This project is a mobile-first web app with PWA support, not an Expo/React Native app. Use a Google **Web application** OAuth client:
+
+1. In Google Cloud, add `http://localhost:3000` as a development JavaScript origin. After deployment, add the app's HTTPS origin too, without a path.
+2. Set the authorized redirect URI to the callback URL shown by Supabase under **Authentication → Providers → Google**. It is usually `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. Enter the Google Client ID and Client Secret in Supabase's Google provider settings. In Supabase **URL Configuration**, allow `http://localhost:3000/compte` and, after deployment, `https://<app-domain>/compte`.
+4. Configure the backend's Supabase variables and `CORS_ORIGINS` for the frontend origin. Google credentials belong in Supabase; do not put the Google Client Secret in frontend variables or `backend/.env`.
+
+To install it on a phone, deploy the frontend and backend over HTTPS, set `REACT_APP_BACKEND_URL` to a backend URL reachable by the phone (not `localhost`), and include the deployed frontend origin in `CORS_ORIGINS`. Open the site on the phone and choose **Add to Home Screen** (iPhone/Safari) or **Install app** (Android/Chrome). Expo is only needed if this project is later converted into a native app.
+
+---
+
+## Environment variables
+
+See `backend/.env.example` and `frontend/.env.example` — every variable is documented there with where to get it. **Never commit a real `.env`**; both are git-ignored.
+
+The most important ones:
+
+| Variable | Where | Purpose |
+|----------|-------|---------|
+| `SUPABASE_DB_URL` | backend | Your Supabase project REST URL. |
+| `SUPABASE_ANON_KEY` | backend + frontend | Public anon key for Auth and read-only content access. |
+| `SUPABASE_SERVICE_ROLE_KEY` | backend | Server-only access for protected database operations. Never put this in frontend config. |
+| `ADMIN_SECRET` | backend | Unlocks the admin API + screen. |
+| `CORS_ORIGINS` | backend | Exact list of allowed frontend origins. |
+| `REACT_APP_SUPABASE_URL` | frontend | Supabase project URL for public content reads. |
+| `REACT_APP_SUPABASE_ANON_KEY` | frontend | Public key; access is constrained by Supabase RLS policies. |
+| `REACT_APP_BACKEND_URL` | frontend | Backend URL for protected operations. |
+| `REACT_APP_FACEBOOK_URL` | frontend (optional) | Override the verified official Facebook profile URL shown on the More page. |
+| `REACT_APP_INSTAGRAM_URL` | frontend (optional) | Override the verified official Instagram profile URL shown on the More page. |
+
+## Database setup
+
+- The app expects the Supabase tables and RLS policies to already exist. Public menu, promo, and location reads use the anon key; protected operations use the backend service-role key.
+- The backend requires `SUPABASE_SERVICE_ROLE_KEY` for protected operations. Keep it only in `backend/.env`; never add it to frontend variables.
+
+## Security
+
+This app was hardened as part of the project:
+
+- **Admin routes** require a server-checked admin key; repeated wrong keys lock out.
+- **Sessions** use an httpOnly cookie — no auth token in localStorage or the URL.
+- **Passwords** are hashed by Supabase Auth (bcrypt); the app never stores them.
+- **Rate limiting** on logins, orders and general traffic.
+- **CORS** locked to explicit origins (no `*` with credentials).
+- **Stripe webhook** signature-verified; payment redirects restricted to the app origin.
+- **Input validation** on every form (email, phone, dates, quantities); prices always come from the database, never the client.
+- **SQL injection**: all DB access via the parameterized Supabase client.
+- **XSS**: React escapes output by default; no `dangerouslySetInnerHTML`.
+- **Secrets** stay server-side in `backend/.env`. The frontend includes only the public anon key, constrained by RLS; never expose the service-role key.
+- Emails are kept out of server logs; API docs and debug mode are disabled.
+
+## Manual check
+
+Browse the menu → add to cart → demo-pay (card `4242 4242 4242 4242`) → see it in Commandes → open Infos → Accès restaurant → enter the admin key → mark the order "Prête".
+
+## Known limitations
+
+- **Demo payment** auto-approves any card — disable before taking real payments.
+- **Order history for guests** is stored only on that device (localStorage); it doesn't follow them across devices unless they sign in.
+- **Guest/admin model** is a single shared admin key, not per-user staff roles.
+- All pictures are self-hosted in your Supabase Storage (see **Images** below); nothing is loaded from casagrecque.ca any more.
+
+---
+
+*Independent demonstration project. Not affiliated with or endorsed by Casa Grecque / MTY Group.*
+
+## Images (self-hosted in Supabase Storage)
+
+Every food photo, category tile, promo picture, home banner and logo lives in **your** Supabase project, public bucket **`images`**. File names are human-readable:
+
+| Folder in bucket `images` | What it is | Referenced from |
+|---|---|---|
+| `menu/dishes/<dish-slug>.webp` | photo of each dish (slug = `"slug"` in `seed_data.py`) | `backend/seed_data.py` |
+| `menu/categories/<category-slug>.webp` | "Notre menu" tiles | `backend/seed_data.py` |
+| `promos/<promo-slug>.webp` / `byow.png` | "Offres du moment" cards | `backend/seed_data.py` |
+| `banners/home-<name>-mobile.webp` / `-desktop.webp` | rotating home banners (phone / desktop artwork) | `frontend/src/lib/images.js` |
+| `banners/kids-menu-hero.webp`, `kids/link-full-menu.webp` | kids menu page | `frontend/src/lib/images.js` |
+| `brand/casa-grecque-logo-white.png` / `-black.png` | real Casa Grecque logo (header / no-photo dishes) | `frontend/src/lib/images.js` |
+| `brand/logo-tile-no-photo.png` | logo tile stored in the DB for dishes without a photo | `backend/seed_data.py` (`LOGO_TILE`) |
+
+**Swap a picture (no code change):** Supabase dashboard → Storage → `images` → upload a new file with the *same name* (browsers may cache the old one for about an hour).
+**Use a different file name:** change the path in `seed_data.py` (dishes/categories/promos — copied into the database automatically when the backend starts) or in `frontend/src/lib/images.js` (banners/logos).
+The app loads images from Supabase Storage; the local upload helper and source-image backups have been removed. Keep the existing Storage assets in place. Favicon and app icons stay in `frontend/public` because browsers need them on the app's own domain.
+

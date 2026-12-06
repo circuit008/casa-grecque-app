@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cg-bg: #FBF7F0;
+  --cg-surface: #FFFFFF;
+  --cg-elevated: #F5EFE4;
+  --cg-border: #EBE0C8;
+  --cg-primary: #1F1A15;
+  --cg-gold: #E8862D;
+  --cg-gold-light: #FDF3E3;
+  --cg-olive: #4A6741;
+  --cg-wine: #8B1E2B;
+  --cg-yellow: #F2A93B;
+  --cg-text: #1F1A15;
+  --cg-muted: #6B6154;
+}
+
+html {
+  overscroll-behavior-y: none;
+}
+
+body {
+  margin: 0;
+  background: var(--cg-bg);
+  color: var(--cg-text);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.font-logo {
+  font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.cg-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.cg-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes cg-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.cg-rise {
+  animation: cg-rise 0.45s ease-out both;
+}
+.cg-rise-1 { animation-delay: 0.06s; }
+.cg-rise-2 { animation-delay: 0.12s; }
+.cg-rise-3 { animation-delay: 0.18s; }
+
+@keyframes cg-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.cg-sheet-up {
+  animation: cg-sheet-up 0.28s cubic-bezier(0.32, 0.72, 0.35, 1) both;
+}
+
+@keyframes cg-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.cg-fade {
+  animation: cg-fade 0.2s ease-out both;
+}
+
+@keyframes cg-hero-line {
+  from { transform: translateY(110%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.cg-hero-line {
+  animation: cg-hero-line 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.cg-hero-line-2 { animation-delay: 0.15s; }
+
+@keyframes cg-marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.cg-marquee {
+  animation: cg-marquee-scroll 38s linear infinite;
+  width: max-content;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cg-marquee, .cg-hero-line { animation: none; }
+}

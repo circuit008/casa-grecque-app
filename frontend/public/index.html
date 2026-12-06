@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0F2537" />
+        <meta name="description" content="Casa Grecque — cuisine grecque authentique depuis 1980. Menu, commandes pour emporter et réservations." />
+        <link rel="manifest" href="/manifest.json" />
+        <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Casa Grecque" />
+        <style>
+            .app-boot-loader {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 1rem;
+                background: #FBF7F0;
+                color: #1F1A15;
+                font: 600 1rem system-ui, sans-serif;
+            }
+            .app-boot-loader img {
+                width: 72px;
+                height: 72px;
+                border-radius: 18px;
+            }
+            .app-boot-loader__spinner {
+                width: 24px;
+                height: 24px;
+                border: 3px solid #EBE0C8;
+                border-top-color: #E8862D;
+                border-radius: 50%;
+                animation: app-boot-spin 0.8s linear infinite;
+            }
+            @keyframes app-boot-spin {
+                to { transform: rotate(360deg); }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .app-boot-loader__spinner { animation: none; }
+            }
+        </style>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+        <title>Casa Grecque</title>
+    </head>
+    <body>
+        <noscript>Vous devez activer JavaScript pour utiliser cette application.</noscript>
+        <div id="root">
+            <div class="app-boot-loader" role="status" aria-label="Chargement de Casa Grecque">
+                <img src="/icons/icon-192.png" alt="" />
+                <span class="app-boot-loader__spinner" aria-hidden="true"></span>
+                <span>Chargement...</span>
+            </div>
+        </div>
+    </body>
+</html>
