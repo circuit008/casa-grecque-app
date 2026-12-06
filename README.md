@@ -158,7 +158,7 @@ Use the Supabase project whose tables, RLS policies, and public `images` Storage
 
 `backend/migrations/001_sync_auth_profiles.sql` records a schema change applied to the existing project through the Supabase SQL editor (not the CLI migration history). It adds an address column and syncs new users and future profile edits without backfilling existing rows. Do not reapply it to that project; review and obtain explicit database-change approval before applying it elsewhere. Creating accounts or editing profiles writes to `profiles`.
 
-`backend/migrations/002_expire_demo_orders.sql` is proposed, not applied. After the updated backend is deployed, it schedules a Supabase `pg_cron` job every minute to cancel pending, unpaid card orders at least 30 minutes old, including existing orders; it retains the records. The backend rejects expired or cancelled demo checkouts. Get explicit approval before deploying or applying the migration, because the job changes production orders and enables an extension. A sleeping backend does not run the job; Supabase does.
+`backend/migrations/002_expire_demo_orders.sql` was applied to the existing project through the Supabase SQL editor (not the CLI migration history). It enables `pg_cron` and schedules a job every minute to cancel pending, unpaid card orders at least 30 minutes old, including existing orders; it retains the records. The backend rejects expired or cancelled demo checkouts. A sleeping backend does not run the job; Supabase does. Do not reapply without reviewing the existing scheduled job and obtaining explicit approval for database changes.
 
 ### 3. Configure environment variables
 

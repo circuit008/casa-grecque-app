@@ -1,5 +1,5 @@
--- Proposed only: apply after the backend expiration checks are deployed and
--- after obtaining approval for the scheduled changes to existing orders.
+-- Applied to the existing project through the Supabase SQL editor, not the CLI.
+-- Do not reapply without reviewing the existing scheduled job and obtaining approval.
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pg_cron;
