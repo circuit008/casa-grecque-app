@@ -68,8 +68,6 @@ export const fetchPromos = () => fetchPublicRows('promos', {
 export const fetchLocations = () => Promise.resolve({ locations: LOCATIONS });
 export const placeOrder = (payload) => axios.post(`${API}/orders`, payload).then((r) => r.data);
 export const fetchOrder = (orderNumber) => axios.get(`${API}/orders/${encodeURIComponent(orderNumber)}`).then((r) => r.data);
-export const createCheckout = (order_number, origin_url) =>
-  axios.post(`${API}/payments/checkout`, { order_number, origin_url }).then((r) => r.data);
 export const demoCheckout = (order_number, card_number, origin_url) =>
   axios.post(`${API}/payments/demo-checkout`, { order_number, card_number, origin_url }).then((r) => r.data);
 export const verifyAdminKey = (key) => axios.get(`${API}/admin/verify`, { headers: { 'X-Admin-Key': key } }).then((r) => r.data);

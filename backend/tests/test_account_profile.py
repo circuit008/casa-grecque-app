@@ -118,3 +118,44 @@ def test_account_delete_removes_the_verified_auth_user_and_session(monkeypatch):
     assert response.json() == {"ok": True}
     assert deleted_user_ids == [user["id"]]
     assert "Max-Age=0" in response.headers["set-cookie"]
+
+
+def test_cors_allows_account_mutation_preflights():
+    client = TestClient(server.app)
+    for path, method in (
+        ("/api/auth/profile", "PATCH"),
+        ("/api/auth/account", "DELETE"),
+    ):
+        response = client.options(
+            path,
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+        assert method in response.headers["access-control-allow-methods"]
+
+
+def test_app_startup_does_not_touch_supabase(monkeypatch):
+    database_calls = []
+
+    def record_database_call(table):
+        database_calls.append(table)
+        raise AssertionError("App startup must not access Supabase.")
+
+    monkeypatch.setattr(server, "sb", SimpleNamespace(table=record_database_call))
+    with TestClient(server.app):
+        pass
+
+    assert database_calls == []
+
+
+def test_real_payment_routes_are_not_exposed():
+    client = TestClient(server.app)
+
+    assert client.post("/api/payments/checkout").status_code == 404
+    assert client.post("/api/stripe/webhook").status_code == 404

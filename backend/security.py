@@ -77,7 +77,6 @@ RATE_RULES = [
     ("POST", re.compile(r"^/api/auth/(login|signup)$"), "auth", 10, 300),
     ("POST", re.compile(r"^/api/(orders|reservations|club|catering-requests)$"), "forms", 20, 300),
     ("POST", re.compile(r"^/api/payments/"), "payments", 20, 300),
-    ("POST", re.compile(r"^/api/stripe/webhook$"), "webhook", 120, 60),
     ("*", re.compile(r"^/api/admin/"), "admin", 120, 60),
     ("GET", re.compile(r"^/api/orders/"), "order-lookup", 60, 60),
 ]
@@ -185,7 +184,7 @@ class RedactFilter(logging.Filter):
 
 def configure_logging() -> None:
     # supabase/httpx log every request URL at INFO — URLs contain filters such as email=eq.<address>
-    for name in ("httpx", "httpcore", "hpack", "postgrest", "supabase", "stripe"):
+    for name in ("httpx", "httpcore", "hpack", "postgrest", "supabase"):
         logging.getLogger(name).setLevel(logging.WARNING)
     f = RedactFilter()
     for name in ("", "uvicorn", "uvicorn.access", "uvicorn.error", "server", "security"):

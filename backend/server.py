@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 import os
@@ -6,13 +5,11 @@ import re
 import urllib.error
 import urllib.request
 import uuid
-from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 from urllib.parse import urlparse
 
-import stripe
 from dotenv import load_dotenv
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, Path as PathParam, Request, Response
 from fastapi.responses import RedirectResponse
@@ -24,15 +21,12 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from database import sb  # noqa: E402
-from seed_data import MENU, PROMOS, LOCATIONS, UNAVAILABLE_LOCATIONS, GIFT_CARD_AMOUNTS, CATERING  # noqa: E402
+from seed_data import LOCATIONS, UNAVAILABLE_LOCATIONS, GIFT_CARD_AMOUNTS, CATERING  # noqa: E402
 from business_hours import validate_online_order, validate_reservation_time  # noqa: E402
 from security import (  # noqa: E402
     ACCESS_COOKIE, REFRESH_COOKIE, RateLimitMiddleware, SecurityHeadersMiddleware,
     clear_session_cookies, configure_logging, require_admin, set_session_cookies,
 )
-
-stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_placeholder"
-STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
 TPS_RATE = 0.05
 TVQ_RATE = 0.09975
@@ -42,65 +36,8 @@ configure_logging()
 logger = logging.getLogger("server")
 
 
-def sync_menu_images() -> None:
-    """Keep dish / category / promo images in the DB aligned with seed_data (matched by slug).
-    Only the image column is touched; no rows are created or deleted."""
-    try:
-        want_items = {it["slug"]: it.get("image") for cat in MENU for it in cat["items"]}
-        want_cats = {cat["slug"]: cat["image"] for cat in MENU}
-        want_promos = {p["slug"]: p["image"] for p in PROMOS}
-        changed = 0
-        for table, want in (("menu_items", want_items), ("menu_categories", want_cats), ("promos", want_promos)):
-            for row in sb.table(table).select("id, slug, image").execute().data:
-                img = want.get(row["slug"], row["image"])
-                if img != row["image"]:
-                    sb.table(table).update({"image": img}).eq("id", row["id"]).execute()
-                    changed += 1
-        if changed:
-            logger.info("Synced %d menu/promo images", changed)
-    except Exception as exc:
-        logger.error("Image sync failed: %s", type(exc).__name__)
-
-
-def seed_if_empty() -> None:
-    try:
-        count = sb.table("menu_categories").select("id", count="exact").limit(1).execute().count
-    except Exception as exc:
-        logger.error("Supabase seed check failed (schema applied?): %s", type(exc).__name__)
-        return
-    if count:
-        try:
-            sb.table("menu_categories").delete().eq("slug", "test-rls").execute()
-        except Exception:
-            pass
-        sync_menu_images()
-        return
-    for ci, cat in enumerate(MENU):
-        row = sb.table("menu_categories").insert({
-            "id": str(uuid.uuid4()), "slug": cat["slug"], "name": cat["name"],
-            "description": cat["description"], "image": cat["image"], "sort_order": ci,
-        }).execute().data[0]
-        sb.table("menu_items").insert([
-            {
-                "id": str(uuid.uuid4()), "category_id": row["id"], "slug": it["slug"], "name": it["name"],
-                "description": it["description"], "price": it["price"], "image": it.get("image"),
-                "popular": it.get("popular", False), "sort_order": ii,
-            }
-            for ii, it in enumerate(cat["items"])
-        ]).execute()
-    sb.table("promos").insert([{**p, "id": str(uuid.uuid4())} for p in PROMOS]).execute()
-    sb.table("locations").insert([{**l, "id": str(uuid.uuid4())} for l in LOCATIONS]).execute()
-    logger.info("Seeded Supabase: %d categories", len(MENU))
-
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    _app.state.seed_task = asyncio.create_task(asyncio.to_thread(seed_if_empty))
-    yield
-
-
 # Production debugging off: no interactive docs / schema, no debug tracebacks.
-app = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None)
 api_router = APIRouter(prefix="/api")
 
 
@@ -146,7 +83,7 @@ TIME_RX = r"^([01]\d|2[0-3]):[0-5]\d$"
 PHONE_RX = r"^[0-9+().\-\s]{7,20}$"
 ORDER_NO_RX = r"^CG-[0-9A-F]{6}$"
 RESA_NO_RX = r"^RS-[0-9A-F]{6}$"
-SESSION_RX = r"^(cs_(test|live)_[A-Za-z0-9]{10,200}|demo_[0-9a-f]{24})$"
+SESSION_RX = r"^demo_[0-9a-f]{24}$"
 
 
 def _clean_text(v):
@@ -194,12 +131,9 @@ class OrderCreate(BaseModel):
         return v
 
 
-class CheckoutCreate(BaseModel):
+class DemoPayCreate(BaseModel):
     order_number: str = Field(pattern=ORDER_NO_RX)
     origin_url: str = Field(max_length=200)
-
-
-class DemoPayCreate(CheckoutCreate):
     card_number: str = Field(max_length=25, pattern=r"^[0-9\s-]+$")
 
 
@@ -277,7 +211,7 @@ class StatusUpdate(BaseModel):
 
 
 def safe_origin(request: Request, origin_url: str) -> str:
-    """Stripe redirect target must be this app's own origin (blocks open redirects)."""
+    """Payment redirect target must be this app's own origin (blocks open redirects)."""
     p = urlparse(origin_url)
     host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
     allowed_hosts = {host} | {urlparse(o).netloc for o in CORS_ORIGINS}
@@ -599,33 +533,6 @@ async def get_order(order_number: str = PathParam(pattern=ORDER_NO_RX)):
     return {"order": public_order_dict(res.data[0])}
 
 
-@api_router.post("/payments/checkout")
-async def create_checkout(payload: CheckoutCreate, request: Request):
-    origin = safe_origin(request, payload.origin_url)
-    res = sb.table("orders").select("*").eq("order_number", payload.order_number).limit(1).execute()
-    if not res.data:
-        raise HTTPException(status_code=404, detail="Commande introuvable")
-    order = res.data[0]
-    if order["payment_status"] == "paid":
-        raise HTTPException(status_code=400, detail="Cette commande est déjà payée.")
-    session = stripe.checkout.Session.create(
-        line_items=[{
-            "price_data": {
-                "currency": "cad",
-                "unit_amount": int(round(order["total"] * 100)),
-                "product_data": {"name": f"Commande Casa Grecque {order['order_number']}"},
-            },
-            "quantity": 1,
-        }],
-        mode="payment",
-        success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
-        cancel_url=f"{origin}/payment/cancel",
-        metadata={"order_number": order["order_number"]},
-    )
-    sb.table("orders").update({"stripe_session_id": session.id}).eq("id", order["id"]).execute()
-    return {"checkout_url": session.url, "session_id": session.id}
-
-
 @api_router.get("/payments/status/{session_id}")
 async def payment_status(session_id: str = PathParam(pattern=SESSION_RX)):
     res = sb.table("orders").select("*").eq("stripe_session_id", session_id).limit(1).execute()
@@ -636,15 +543,6 @@ async def payment_status(session_id: str = PathParam(pattern=SESSION_RX)):
         sb.table("orders").update({"payment_status": "paid", "status": "confirmed"}).eq("id", order["id"]).execute()
         order["payment_status"] = "paid"
         order["status"] = "confirmed"
-    if order["payment_status"] != "paid" and session_id.startswith("cs_"):
-        try:
-            s = stripe.checkout.Session.retrieve(session_id)
-            if s.payment_status == "paid":
-                sb.table("orders").update({"payment_status": "paid", "status": "confirmed"}).eq("id", order["id"]).execute()
-                order["payment_status"] = "paid"
-                order["status"] = "confirmed"
-        except stripe.error.StripeError:
-            pass
     return {
         "session_id": session_id,
         "status": order["status"],
@@ -668,27 +566,6 @@ async def demo_checkout(payload: DemoPayCreate, request: Request):
     session_id = f"demo_{uuid.uuid4().hex[:24]}"
     sb.table("orders").update({"stripe_session_id": session_id}).eq("id", order["id"]).execute()
     return {"checkout_url": f"{origin}/payment/success?session_id={session_id}", "session_id": session_id}
-
-
-@api_router.post("/stripe/webhook")
-async def stripe_webhook(request: Request):
-    if not STRIPE_WEBHOOK_SECRET:
-        raise HTTPException(status_code=503, detail="Webhook non configuré")
-    payload = await request.body()
-    if len(payload) > 512 * 1024:
-        raise HTTPException(status_code=413, detail="Payload trop volumineux")
-    sig = request.headers.get("stripe-signature", "")
-    try:
-        event = stripe.Webhook.construct_event(payload, sig, STRIPE_WEBHOOK_SECRET)
-    except (stripe.error.SignatureVerificationError, ValueError):
-        logger.warning("Rejected Stripe webhook: invalid signature or payload")
-        raise HTTPException(status_code=400, detail="Invalid signature")
-    obj, t = event["data"]["object"], event["type"]
-    if t in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
-        sb.table("orders").update({"payment_status": "paid", "status": "confirmed"}).eq("stripe_session_id", obj["id"]).neq("payment_status", "paid").execute()
-    elif t in ("checkout.session.async_payment_failed", "checkout.session.expired"):
-        sb.table("orders").update({"payment_status": "failed"}).eq("stripe_session_id", obj["id"]).execute()
-    return {"status": "ok"}
 
 
 @api_router.post("/reservations")
@@ -768,13 +645,13 @@ app.include_router(api_router)
 app.include_router(admin_router)
 
 # ---------------------------------------------------------------- middleware
-# The web app calls the API on its own origin, so CORS only needs to allow explicitly listed origins.
+# Allow only explicitly configured frontend origins.
 CORS_ORIGINS = [o.strip().rstrip('/') for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip() and o.strip() != '*']
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=bool(CORS_ORIGINS),
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Admin-Key"],
     max_age=600,
 )

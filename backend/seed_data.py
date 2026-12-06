@@ -3,8 +3,7 @@
 #   * File names are human-readable: menu/dishes/<dish-slug>.webp, menu/categories/<slug>.webp,
 #     promos/<slug>.webp, brand/...
 #   * To swap a picture: Supabase dashboard -> Storage -> images -> upload a new file with the same
-#     name, OR point the line below at another path. Changed paths are copied into the database
-#     automatically when the backend starts (sync_menu_images in server.py).
+#     name. Updating an image path in this file does not change existing database rows.
 #   * To move to another bucket/project, change IMAGES_BASE only.
 # ---------------------------------------------------------------------------------------------
 IMAGES_BASE = "https://cmanrpiobflbkwiqjanr.supabase.co/storage/v1/object/public/images"

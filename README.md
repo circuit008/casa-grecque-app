@@ -48,7 +48,7 @@ A mobile-first web app (PWA) for **Casa Grecque**, the Quebec Greek-restaurant c
 | Database | Supabase (PostgreSQL) via PostgREST | Free hosted Postgres + Auth + Row-Level Security. |
 | Auth | Supabase Auth (email/password) | Secure bcrypt password hashing, email confirmation, httpOnly session cookie set by our backend. |
 | State | React Context (`CartContext`, `AuthContext`, `FavoritesContext`) | Shared cart, session, and device-local favorites. |
-| Payments | Stripe (test mode) + in-app demo checkout | Demo card flow needs no Stripe account. |
+| Payments | Supabase-backed demo checkout | No real card is charged. |
 | Icons/UI | lucide-react, sonner toasts, custom brand CSS | Matches Casa Grecque orange/cream brand. |
 
 ## Architecture
@@ -65,7 +65,7 @@ React frontend (frontend/)  ── static build served by CRA / platform
                                   ├── security.py → request limits, admin access, sessions, headers
                                   ├── database.py → Supabase client (service-role key; server-only)
                                   ├── seed_data.py → menu/promos/locations/catering content
-                                  └── Stripe webhook (signature-verified)
+                                  └── demo checkout + payment status
                                       │
                                       ▼
                                   Supabase (PostgreSQL)
@@ -74,7 +74,7 @@ React frontend (frontend/)  ── static build served by CRA / platform
    └── Supabase Auth (email/password users)
 ```
 
-The browser reads menu and promo data directly from Supabase using the public anon key and read-only RLS policies. The single active restaurant and temporarily unavailable locations are app configuration so checkout, reservations, and the locator stay consistent. Orders, reservations, accounts, admin actions, and payment flows still go through FastAPI; the Supabase service-role key and payment secrets stay server-side.
+The browser reads menu and promo data directly from Supabase using the public anon key and read-only RLS policies. The single active restaurant and temporarily unavailable locations are app configuration so checkout, reservations, and the locator stay consistent. Orders, reservations, accounts, admin actions, and demo payment status go through FastAPI and Supabase. The demo payment flow does not charge a card.
 
 ---
 
@@ -123,11 +123,12 @@ The browser reads menu and promo data directly from Supabase using the public an
 
 ### Backend (`backend/`)
 
-- `server.py` — the whole API. Defines the FastAPI app, every `/api/*` route, request/response models (Pydantic), location and business-hours validation, tax calculation, order/reservation/club/catering creation, Supabase-Auth signup/login (issues the httpOnly session cookie), Stripe checkout + webhook, and the admin endpoints.
+- `server.py` — the whole API. Defines the FastAPI app, every `/api/*` route, request/response models (Pydantic), location and business-hours validation, tax calculation, order/reservation/club/catering creation, Supabase-Auth signup/login (issues the httpOnly session cookie), demo payment status, and admin endpoints.
 - `security.py` — all the protection in one module: the `RateLimitMiddleware`, `SecurityHeadersMiddleware`, httpOnly cookie helpers (`set_session_cookies`, `clear_session_cookies`), the `require_admin` dependency (checks `ADMIN_SECRET`, with lockout after repeated wrong keys), and log scrubbing.
 - `database.py` — creates the backend Supabase client from `SUPABASE_DB_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY`. Public menu and promo reads are made directly from the frontend under read-only RLS policies.
-- `seed_data.py` — the real Casa Grecque content as Python data: `MENU` (11 categories / 70+ dishes), `PROMOS`, `LOCATIONS`, `GIFT_CARD_AMOUNTS`, `CATERING`. On first run the backend seeds these into Supabase if the tables are empty.
+- `seed_data.py` — Casa Grecque reference data: `MENU`, `PROMOS`, `LOCATIONS`, `GIFT_CARD_AMOUNTS`, and `CATERING`. The backend does not automatically seed or sync Supabase on startup; existing database rows are preserved.
 - `requirements.txt` — pinned Python dependencies.
+- `requirements-render.txt` — only the runtime dependencies needed to run the API on Render.
 
 ---
 
@@ -215,6 +216,7 @@ The most important ones:
 
 - The app expects the Supabase tables and RLS policies to already exist. Public menu, promo, and location reads use the anon key; protected operations use the backend service-role key.
 - The backend requires `SUPABASE_SERVICE_ROLE_KEY` for protected operations. Keep it only in `backend/.env`; never add it to frontend variables.
+- Demo checkout records its simulated session in the existing `orders.stripe_session_id` column for compatibility. It does not call Stripe, charge a card, or require a separate payment table.
 
 ## Security
 
@@ -225,7 +227,7 @@ This app was hardened as part of the project:
 - **Passwords** are hashed by Supabase Auth (bcrypt); the app never stores them.
 - **Rate limiting** on logins, orders and general traffic.
 - **CORS** locked to explicit origins (no `*` with credentials).
-- **Stripe webhook** signature-verified; payment redirects restricted to the app origin.
+- **Demo checkout** only records a simulated payment in Supabase; it never charges a card and redirects only to the app origin.
 - **Input validation** on every form (email, phone, dates, quantities); prices always come from the database, never the client.
 - **SQL injection**: all DB access via the parameterized Supabase client.
 - **XSS**: React escapes output by default; no `dangerouslySetInnerHTML`.
@@ -262,6 +264,6 @@ Every food photo, category tile, promo picture, home banner and logo lives in **
 | `brand/logo-tile-no-photo.png` | logo tile stored in the DB for dishes without a photo | `backend/seed_data.py` (`LOGO_TILE`) |
 
 **Swap a picture (no code change):** Supabase dashboard → Storage → `images` → upload a new file with the *same name* (browsers may cache the old one for about an hour).
-**Use a different file name:** change the path in `seed_data.py` (dishes/categories/promos — copied into the database automatically when the backend starts) or in `frontend/src/lib/images.js` (banners/logos).
+**Use a different file name:** update the relevant existing database row in Supabase for dishes/categories/promos, or change the path in `frontend/src/lib/images.js` for banners/logos. Editing `seed_data.py` alone does not modify existing Supabase records.
 The app loads images from Supabase Storage; the local upload helper and source-image backups have been removed. Keep the existing Storage assets in place. Favicon and app icons stay in `frontend/public` because browsers need them on the app's own domain.
 
