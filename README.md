@@ -30,7 +30,7 @@ A mobile-first web app (PWA) for **Casa Grecque**, the Quebec Greek-restaurant c
 | **Menu** | 11 real categories from casagrecque.ca (Entrées, Grillades, Poissons, Salades, Pâtes, Duos terre et mer, Assiettes à partager, Desserts, Repas pour enfants, Menu midi, Boissons) — 70+ dishes with photos, descriptions and CAD prices. |
 | **Cart & checkout** | Choose the restaurant before entering checkout details; only Sherbrooke East currently accepts orders. Quebec taxes (TPS 5% + TVQ 9.975%) are computed server-side, with pay-at-pickup or a demo card flow. Online ordering runs Tuesday–Friday 15:00–20:30 and Saturday–Sunday 12:00–20:30 (closed Monday). |
 | **Order history** | Guests see past orders on their phone and can re-order in one tap. Signed-in users see history from their account. |
-| **More & favorites** | A More hub links to restaurant locations, support, order history, favorites, food information, and policies. Its logo is centered in the header. Favorites are saved on the current device; no Supabase table is needed. |
+| **More & favorites** | A More hub links to restaurant locations, support, order history, favorites, food information, and policies. Favorites are saved on the current device; no Supabase table is needed. |
 | **Locations** | Find the closest currently available Casa using device location or a Canadian postal code. The active address is 5787 Rue Sherbrooke E, Montréal, QC H1N 3R5; other listed locations are temporarily unavailable. |
 | **Reservations** | Choose a restaurant first. Reservations require 48 hours' notice and are limited to Tuesday–Friday 15:00–20:30 and Saturday–Sunday 12:00–20:30 (closed Monday); the server enforces the rules. |
 | **Gift cards** | Pick an amount ($25/$50/$75/$100) and "buy" (demo). |
@@ -94,7 +94,7 @@ The browser reads menu and promo data directly from Supabase using the public an
 - `FavoritesContext.js` — favorite menu-item IDs stored in this browser's localStorage; favorites do not sync across devices.
 
 **Components (`components/`)**
-- `AppShell.js` — the mobile frame: sticky `Header`, centered logo on More, bottom tab bar (Accueil, Menu, Réserver, Offres, Panier, Plus), offline banner, cart badge. Language selection is in the More page.
+- `AppShell.js` — the mobile frame: sticky `Header`, bottom tab bar (Accueil, Menu, Réserver, Offres, Panier, Plus), offline banner, cart badge. Language selection is in the More page.
 - `Media.js` — image helpers: dish photo / logo fallback, hero carousel, sliders, promo cards.
 - `lib/images.js` — remote artwork (home banners, content logos, kids page) as Supabase Storage paths. The bundled header wordmark and app icons live in `public/icons/`. Change `IMAGES_BASE` to move buckets.
 
@@ -157,6 +157,8 @@ yarn install
 Use the Supabase project whose tables, RLS policies, and public `images` Storage bucket are already configured. The local SQL setup and image-upload files were removed after setup. A new Supabase project needs equivalent tables, policies, and Storage assets configured before the app can work.
 
 `backend/migrations/001_sync_auth_profiles.sql` records a schema change applied to the existing project through the Supabase SQL editor (not the CLI migration history). It adds an address column and syncs new users and future profile edits without backfilling existing rows. Do not reapply it to that project; review and obtain explicit database-change approval before applying it elsewhere. Creating accounts or editing profiles writes to `profiles`.
+
+`backend/migrations/002_expire_demo_orders.sql` is proposed, not applied. After the updated backend is deployed, it schedules a Supabase `pg_cron` job every minute to cancel pending, unpaid card orders at least 30 minutes old, including existing orders; it retains the records. The backend rejects expired or cancelled demo checkouts. Get explicit approval before deploying or applying the migration, because the job changes production orders and enables an extension. A sleeping backend does not run the job; Supabase does.
 
 ### 3. Configure environment variables
 

@@ -31,7 +31,7 @@ export default function KidsMenuPage() {
 
   return (
     <div data-testid="kids-menu-page">
-      <Header title="Menu pour enfants" subtitle="12 ans et moins" back />
+      <Header title="Menu pour enfants" subtitle="12 ans et moins" back backTo="/menu" />
 
       <div className="bg-[#FFF4E2]">
         <img src={KIDS_HERO} alt={t('Menu pour enfants')} className="w-full aspect-[19/6] object-cover" />

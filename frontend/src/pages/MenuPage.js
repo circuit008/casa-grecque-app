@@ -126,7 +126,7 @@ export default function MenuPage() {
         <>
           <section data-testid="menu-shortcuts" className="border-b border-[#EBE0C8] bg-[#FBF7F0] px-4 py-3">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#6B6154]">{t('menuExtraOptions')}</p>
-            <div className="flex gap-2 overflow-x-auto">
+            <div className="cg-scroll-x flex gap-2 overflow-x-auto">
               {MENU_SHORTCUTS.map(({ to, label, icon: Icon, id }) => (
                 <Link
                   key={id}

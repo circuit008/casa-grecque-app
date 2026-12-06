@@ -57,7 +57,7 @@ export default function CateringPage() {
 
   return (
     <div data-testid="catering-page">
-      <Header title="Le Traiteur" subtitle="Événements et groupes" />
+      <Header title="Le Traiteur" subtitle="Événements et groupes" back backTo="/menu" />
 
       <div className="px-4 mt-4">
         <div className="rounded-2xl bg-[#E8862D] p-5 text-white">

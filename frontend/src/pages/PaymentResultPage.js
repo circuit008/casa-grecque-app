@@ -12,6 +12,7 @@ export default function PaymentResultPage({ success }) {
   const sessionId = params.get('session_id');
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [expired, setExpired] = useState(false);
   const attempts = useRef(0);
 
   useEffect(() => {
@@ -28,7 +29,8 @@ export default function PaymentResultPage({ success }) {
         } else {
           setFailed(true);
         }
-      } catch {
+      } catch (err) {
+        setExpired(err.response?.data?.detail === 'Cette commande est annulée ou expirée. Veuillez recommencer.');
         setFailed(true);
       }
     };
@@ -71,9 +73,11 @@ export default function PaymentResultPage({ success }) {
           <>
             <XCircle size={64} className="mx-auto text-[#8B1E2B]" />
             <h2 className="font-display text-2xl font-bold text-[#1F1A15] mt-4">{t('Confirmation impossible')}</h2>
-            <p className="text-sm text-[#6B6154] mt-2">{t("Le statut du paiement n'a pas pu être vérifié. Réessayez dans un instant.")}</p>
-            <Link to="/" data-testid="payment-failed-home" className="inline-block mt-6 min-h-12 px-8 rounded-full bg-[#1F1A15] text-white font-bold text-sm leading-[3rem]">
-              {t("Retour à l'accueil")}
+            <p className="text-sm text-[#6B6154] mt-2">
+              {t(expired ? 'Cette commande est annulée ou expirée. Veuillez recommencer.' : "Le statut du paiement n'a pas pu être vérifié. Réessayez dans un instant.")}
+            </p>
+            <Link to={expired ? '/menu' : '/'} data-testid="payment-failed-home" className="inline-block mt-6 min-h-12 px-8 rounded-full bg-[#1F1A15] text-white font-bold text-sm leading-[3rem]">
+              {t(expired ? 'Retour au menu' : "Retour à l'accueil")}
             </Link>
           </>
         ) : (

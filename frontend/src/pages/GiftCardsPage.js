@@ -23,7 +23,7 @@ export default function GiftCardsPage() {
 
   return (
     <div data-testid="giftcards-page">
-      <Header title="Cartes-cadeaux" subtitle="L'idée cadeau parfaite" />
+      <Header title="Cartes-cadeaux" subtitle="L'idée cadeau parfaite" back backTo="/menu" />
 
       <div className="px-4 mt-5">
         <div className="rounded-3xl overflow-hidden shadow-lg cg-rise" data-testid="giftcard-visual">

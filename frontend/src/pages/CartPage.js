@@ -17,13 +17,14 @@ const fmt = (n) => `${n.toFixed(2).replace('.', ',')} $`;
 
 export default function CartPage() {
   const { t, lang } = useLang();
-  const { items, subtotal, updateQty, removeItem, clearCart } = useCart();
+  const { items, updateQty, removeItem, clearCart } = useCart();
   const { user, updateProfile } = useAuth();
   const [now, setNow] = useState(() => new Date());
   const [form, setForm] = useState({ name: user?.name || '', phone: '', email: user?.email || '', location: '', pickup_time: '', notes: '' });
   const [paymentMethod, setPaymentMethod] = useState('pickup');
   const [placing, setPlacing] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [pendingCheckout, setPendingCheckout] = useState(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30000);
@@ -43,9 +44,13 @@ export default function CartPage() {
   const orderingOpen = isOnlineOrderingOpen(now);
   const pickupTimeBounds = getPickupTimeBounds(now);
 
-  const tps = subtotal * 0.05;
-  const tvq = subtotal * 0.09975;
-  const total = subtotal + tps + tvq;
+  const subtotalCents = items.reduce((sum, item) => sum + Math.round(item.price * 100) * item.qty, 0);
+  const tpsCents = Math.floor((subtotalCents * 5 + 50) / 100);
+  const tvqCents = Math.floor((subtotalCents * 399 + 2000) / 4000);
+  const subtotal = subtotalCents / 100;
+  const tps = tpsCents / 100;
+  const tvq = tvqCents / 100;
+  const total = (subtotalCents + tpsCents + tvqCents) / 100;
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -63,9 +68,14 @@ export default function CartPage() {
       toast.error(t('pickupTimeOutsideHours'));
       return;
     }
+    const cardNumber = form.card || '4242424242424242';
+    if (paymentMethod === 'card' && (!/^[0-9\s-]{1,25}$/.test(cardNumber) || cardNumber.replace(/[^0-9]/g, '').length < 12)) {
+      toast.error(t('Numéro de carte invalide.'));
+      return;
+    }
     setPlacing(true);
     try {
-      const res = await placeOrder({
+      const payload = {
         items: items.map((i) => ({ id: i.id, qty: i.qty })),
         name: form.name.trim(),
         phone: form.phone.trim(),
@@ -74,8 +84,14 @@ export default function CartPage() {
         pickup_time: form.pickup_time || null,
         notes: form.notes.trim() || null,
         payment_method: paymentMethod,
-      });
-      if (user) {
+      };
+      const checkoutKey = JSON.stringify(payload);
+      const reuseOrder = paymentMethod === 'card' && pendingCheckout?.key === checkoutKey;
+      const order = reuseOrder ? pendingCheckout.order : (await placeOrder(payload)).order;
+      if (!reuseOrder && paymentMethod === 'card') {
+        setPendingCheckout({ key: checkoutKey, order });
+      }
+      if (!reuseOrder && user) {
         try {
           const profile = await updateAccountProfile({
             name: form.name.trim(),
@@ -87,16 +103,19 @@ export default function CartPage() {
           toast.error(t('profileDetailsSaveFailed'));
         }
       }
-      saveOrderToHistory(res.order);
+      if (!reuseOrder) saveOrderToHistory(order);
       if (paymentMethod === 'card') {
-        const checkout = await demoCheckout(res.order.order_number, form.card || '4242424242424242', window.location.origin);
+        const checkout = await demoCheckout(order.order_number, cardNumber, window.location.origin);
         clearCart();
         window.location.href = checkout.checkout_url;
         return;
       }
-      setConfirmation(res.order);
+      setConfirmation(order);
       clearCart();
     } catch (err) {
+      if (err.response?.data?.detail === 'Cette commande est annulée ou expirée. Veuillez recommencer.') {
+        setPendingCheckout(null);
+      }
       toast.error(t(apiErrorMessage(err, "La commande n'a pas pu être envoyée. Réessayez.")));
     } finally {
       setPlacing(false);

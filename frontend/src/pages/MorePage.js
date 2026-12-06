@@ -63,7 +63,7 @@ export default function MorePage() {
   return (
     <div data-testid="more-page">
       <Header
-        centeredLogo
+        title="more"
         right={
           !loading && !user ? (
             <Link

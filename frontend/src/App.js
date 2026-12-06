@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { AuthProvider } from './context/AuthContext';
 import { LangProvider } from './context/LangContext';
 import { useLenis } from './hooks/useLenis';
-import { AppShell } from './components/AppShell';
+import { AppShell, Header } from './components/AppShell';
+import { useLang } from './context/LangContext';
 import HomePage from './pages/HomePage';
 import MenuPage from './pages/MenuPage';
 import CartPage from './pages/CartPage';
@@ -31,6 +32,22 @@ function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
+}
+
+function NotFoundPage() {
+  const { t } = useLang();
+  return (
+    <div data-testid="not-found-page">
+      <Header title="pageNotFound" />
+      <div className="px-4 pt-20 text-center">
+        <h1 className="font-display text-2xl font-bold text-[#1F1A15]">{t('pageNotFound')}</h1>
+        <p className="mt-2 text-sm text-[#6B6154]">{t('pageNotFoundDescription')}</p>
+        <Link to="/" className="mt-6 inline-block rounded-full bg-[#1F1A15] px-8 py-3 text-sm font-bold text-white">
+          {t("Retour à l'accueil")}
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 function AppRouter() {
@@ -62,6 +79,7 @@ function AppRouter() {
         <Route path="/favoris" element={<FavoritesPage />} />
         <Route path="/allergenes" element={<AllergensPage />} />
         <Route path="/legal" element={<LegalPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </AppShell>
   );

@@ -5,7 +5,8 @@ import re
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import List, Optional
 from urllib.parse import urlparse
@@ -28,8 +29,11 @@ from security import (  # noqa: E402
     clear_session_cookies, configure_logging, require_admin, set_session_cookies,
 )
 
-TPS_RATE = 0.05
-TVQ_RATE = 0.09975
+TPS_RATE = Decimal("0.05")
+TVQ_RATE = Decimal("0.09975")
+CENT = Decimal("0.01")
+DEMO_CHECKOUT_TIMEOUT = timedelta(minutes=30)
+EXPIRED_CHECKOUT = "Cette commande est annulée ou expirée. Veuillez recommencer."
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 configure_logging()
@@ -492,27 +496,26 @@ async def create_order(payload: OrderCreate):
     rows = sb.table("menu_items").select("id,slug,name,price").in_("slug", slugs).execute().data
     by_slug = {r["slug"]: r for r in rows}
     lines = []
-    subtotal = 0.0
+    subtotal = Decimal("0")
     for line in payload.items:
         item = by_slug.get(line.id)
         if not item:
             raise HTTPException(status_code=400, detail="Article inconnu.")
-        line_total = round(item["price"] * line.qty, 2)  # prices always come from the DB, never the client
+        line_total = (Decimal(str(item["price"])) * line.qty).quantize(CENT, rounding=ROUND_HALF_UP)
         subtotal += line_total
         lines.append({
             "id": str(uuid.uuid4()), "menu_item_id": item["id"], "item_slug": item["slug"], "name": item["name"],
-            "price": item["price"], "qty": line.qty, "line_total": line_total,
+            "price": item["price"], "qty": line.qty, "line_total": float(line_total),
         })
-    subtotal = round(subtotal, 2)
-    tps = round(subtotal * TPS_RATE, 2)
-    tvq = round(subtotal * TVQ_RATE, 2)
-    total = round(subtotal + tps + tvq, 2)
+    tps = (subtotal * TPS_RATE).quantize(CENT, rounding=ROUND_HALF_UP)
+    tvq = (subtotal * TVQ_RATE).quantize(CENT, rounding=ROUND_HALF_UP)
+    total = subtotal + tps + tvq
     order = sb.table("orders").insert({
         "id": str(uuid.uuid4()),
         "order_number": f"CG-{uuid.uuid4().hex[:6].upper()}",
         "name": payload.name, "phone": payload.phone, "email": payload.email,
         "location": payload.location, "pickup_time": payload.pickup_time, "notes": payload.notes,
-        "subtotal": subtotal, "tps": tps, "tvq": tvq, "total": total,
+        "subtotal": float(subtotal), "tps": float(tps), "tvq": float(tvq), "total": float(total),
         "payment_method": payload.payment_method,
         "payment_status": "pay_at_pickup" if payload.payment_method == "pickup" else "pending",
         "status": "pending",
@@ -539,10 +542,21 @@ async def payment_status(session_id: str = PathParam(pattern=SESSION_RX)):
     if not res.data:
         raise HTTPException(status_code=404, detail="Transaction introuvable")
     order = res.data[0]
-    if order["payment_status"] != "paid" and session_id.startswith("demo_"):
-        sb.table("orders").update({"payment_status": "paid", "status": "confirmed"}).eq("id", order["id"]).execute()
-        order["payment_status"] = "paid"
-        order["status"] = "confirmed"
+    if order["payment_status"] != "paid":
+        cutoff = (datetime.now(timezone.utc) - DEMO_CHECKOUT_TIMEOUT).isoformat()
+        updated = (
+            sb.table("orders").update({"payment_status": "paid", "status": "confirmed"})
+            .eq("id", order["id"]).eq("stripe_session_id", session_id)
+            .eq("payment_method", "card").eq("payment_status", "pending").eq("status", "pending")
+            .gt("created_at", cutoff).execute()
+        )
+        if not updated.data:
+            latest = sb.table("orders").select("*").eq("stripe_session_id", session_id).limit(1).execute()
+            if not latest.data or latest.data[0]["payment_status"] != "paid":
+                raise HTTPException(status_code=400, detail=EXPIRED_CHECKOUT)
+            order = latest.data[0]
+        else:
+            order = updated.data[0]
     return {
         "session_id": session_id,
         "status": order["status"],
@@ -554,17 +568,24 @@ async def payment_status(session_id: str = PathParam(pattern=SESSION_RX)):
 @api_router.post("/payments/demo-checkout")
 async def demo_checkout(payload: DemoPayCreate, request: Request):
     origin = safe_origin(request, payload.origin_url)
+    digits = "".join(c for c in payload.card_number if c.isdigit())
+    if len(digits) < 12:
+        raise HTTPException(status_code=400, detail="Numéro de carte invalide.")
     res = sb.table("orders").select("*").eq("order_number", payload.order_number).limit(1).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Commande introuvable")
     order = res.data[0]
     if order["payment_status"] == "paid":
         raise HTTPException(status_code=400, detail="Cette commande est déjà payée.")
-    digits = "".join(c for c in payload.card_number if c.isdigit())
-    if len(digits) < 12:
-        raise HTTPException(status_code=400, detail="Numéro de carte invalide.")
     session_id = f"demo_{uuid.uuid4().hex[:24]}"
-    sb.table("orders").update({"stripe_session_id": session_id}).eq("id", order["id"]).execute()
+    cutoff = (datetime.now(timezone.utc) - DEMO_CHECKOUT_TIMEOUT).isoformat()
+    updated = (
+        sb.table("orders").update({"stripe_session_id": session_id})
+        .eq("id", order["id"]).eq("payment_method", "card").eq("payment_status", "pending")
+        .eq("status", "pending").gt("created_at", cutoff).execute()
+    )
+    if not updated.data:
+        raise HTTPException(status_code=400, detail=EXPIRED_CHECKOUT)
     return {"checkout_url": f"{origin}/payment/success?session_id={session_id}", "session_id": session_id}
 
 
