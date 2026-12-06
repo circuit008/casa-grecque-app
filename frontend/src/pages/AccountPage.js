@@ -41,6 +41,12 @@ export default function AccountPage() {
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  const switchMode = (nextMode) => {
+    if (nextMode === mode) return;
+    setForm({ name: '', phone: '', address: '', email: '', password: '' });
+    setMode(nextMode);
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -78,14 +84,14 @@ export default function AccountPage() {
         <div className="flex gap-2 mb-5">
           <button
             data-testid="auth-tab-login"
-            onClick={() => setMode('login')}
+            onClick={() => switchMode('login')}
             className={`flex-1 min-h-11 rounded-full text-sm font-bold ${mode === 'login' ? 'bg-[#1F1A15] text-white' : 'bg-white border border-[#EBE0C8] text-[#6B6154]'}`}
           >
             {t('Connexion')}
           </button>
           <button
             data-testid="auth-tab-signup"
-            onClick={() => setMode('signup')}
+            onClick={() => switchMode('signup')}
             className={`flex-1 min-h-11 rounded-full text-sm font-bold ${mode === 'signup' ? 'bg-[#1F1A15] text-white' : 'bg-white border border-[#EBE0C8] text-[#6B6154]'}`}
           >
             {t('Inscription')}

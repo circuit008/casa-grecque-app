@@ -156,6 +156,8 @@ yarn install
 
 Use the Supabase project whose tables, RLS policies, and public `images` Storage bucket are already configured. The local SQL setup and image-upload files were removed after setup. A new Supabase project needs equivalent tables, policies, and Storage assets configured before the app can work.
 
+`backend/migrations/001_sync_auth_profiles.sql` records a schema change applied to the existing project through the Supabase SQL editor (not the CLI migration history). It adds an address column and syncs new users and future profile edits without backfilling existing rows. Do not reapply it to that project; review and obtain explicit database-change approval before applying it elsewhere. Creating accounts or editing profiles writes to `profiles`.
+
 ### 3. Configure environment variables
 
 ```bash
