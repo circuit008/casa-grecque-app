@@ -196,24 +196,6 @@ export function HeroCarousel({ slides, interval = 5000 }) {
           </Link>
         ))}
       </div>
-      <button
-        type="button"
-        data-testid="hero-prev"
-        onClick={() => { pause(); goTo(index - 1); resume(); }}
-        aria-label={t('Bannière précédente')}
-        className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/80 flex items-center justify-center text-[#1F1A15] shadow active:scale-95"
-      >
-        <ChevronLeft size={20} />
-      </button>
-      <button
-        type="button"
-        data-testid="hero-next"
-        onClick={() => { pause(); goTo(index + 1); resume(); }}
-        aria-label={t('Bannière suivante')}
-        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/80 flex items-center justify-center text-[#1F1A15] shadow active:scale-95"
-      >
-        <ChevronRight size={20} />
-      </button>
       <div className="absolute bottom-3 inset-x-0 flex justify-center gap-2">
         {slides.map((s, i) => (
           <button
