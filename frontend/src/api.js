@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { LOCATIONS } from './lib/locations';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || '').replace(/\/+$/, '');
+const API = `${BACKEND_URL}/api`;
 const SUPABASE_URL = (process.env.REACT_APP_SUPABASE_URL || '')
   .replace(/\/+$/, '')
   .replace(/\/rest\/v1$/, '');

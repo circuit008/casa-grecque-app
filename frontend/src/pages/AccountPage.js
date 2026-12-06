@@ -24,7 +24,7 @@ export default function AccountPage() {
   // Native Supabase Google OAuth — goes through /api/auth/google, which starts the
   // flow with YOUR Google consent screen (configured in Supabase → Authentication → Providers).
   const googleSignIn = () => {
-    const base = process.env.REACT_APP_BACKEND_URL.replace(/\/$/, '');
+    const base = (process.env.REACT_APP_BACKEND_URL || '').replace(/\/+$/, '');
     window.location.href = `${base}/api/auth/google`;
   };
 
