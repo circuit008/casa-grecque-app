@@ -100,7 +100,7 @@ The browser reads menu and promo data directly from Supabase using the public an
 
 **Pages (`pages/`)** — one screen per file
 - `HomePage.js` — hero (rotating banner + Casa Grecque logo), marquee, "Apportez votre vin" card, slidable food-menu carousel, offers, gift-card and catering promotions, Club Casa, and location details.
-- `MenuPage.js` — quick links to the kids menu, gift cards, and catering above sticky food-category pills; dish cards and add-to-cart detail sheet.
+- `MenuPage.js` — dish-name search across categories, quick links to the kids menu, gift cards, and catering, sticky food-category pills, dish cards, and add-to-cart detail sheet.
 - `KidsMenuPage.js` — the kids' menu screen (linked from the kids promo card).
 - `CartPage.js` — cart line items, choose-location-first checkout, Quebec tax totals, payment-method picker (pay-at-pickup vs demo card), order-hours enforcement, and confirmation.
 - `OrdersPage.js` — order history (device-local for guests, account-based when signed in) with one-tap reorder and live "Prête à ramasser!" status.

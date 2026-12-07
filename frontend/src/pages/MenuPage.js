@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Baby, Gift, Plus, Minus, X, Star, Heart, UtensilsCrossed } from 'lucide-react';
+import { Baby, Gift, Plus, Minus, X, Star, Heart, Search, UtensilsCrossed } from 'lucide-react';
 import { fetchMenu } from '../api';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
@@ -9,6 +9,7 @@ import { Header } from '../components/AppShell';
 import { DishImage } from '../components/Media';
 
 const fmt = (n) => `${n.toFixed(2).replace('.', ',')} $`;
+const normalizeSearch = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const MENU_SHORTCUTS = [
   { to: '/menu-enfants', label: 'Menu pour enfants', icon: Baby, id: 'kids' },
   { to: '/cartes-cadeaux', label: 'Cartes-cadeaux', icon: Gift, id: 'gift-cards' },
@@ -88,6 +89,7 @@ export default function MenuPage() {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState('');
   const [params, setParams] = useSearchParams();
   const activeCat = params.get('cat');
 
@@ -99,6 +101,15 @@ export default function MenuPage() {
     if (!menu) return null;
     return menu.find((c) => c.id === activeCat) || menu[0];
   }, [menu, activeCat]);
+  const query = normalizeSearch(search);
+  const visibleCategories = query
+    ? (menu || []).map((category) => ({
+      ...category,
+      items: category.items.filter((item) =>
+        [item.name, content('menuItem', item.id, item.name)]
+          .some((name) => normalizeSearch(name).includes(query))),
+    })).filter((category) => category.items.length > 0)
+    : current ? [current] : [];
 
   useEffect(() => {
     if (menu && !activeCat) setParams({ cat: menu[0].id }, { replace: true });
@@ -124,6 +135,25 @@ export default function MenuPage() {
 
       {menu && (
         <>
+          <div className="px-4 pt-4">
+            <div className="flex items-center gap-2 rounded-xl border border-[#EBE0C8] bg-white px-3">
+              <Search size={18} className="shrink-0 text-[#6B6154]" aria-hidden="true" />
+              <input
+                type="search"
+                data-testid="menu-search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t('menuSearchPlaceholder')}
+                aria-label={t('menuSearchLabel')}
+                className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-[#1F1A15] outline-none"
+              />
+              {search && (
+                <button type="button" data-testid="menu-search-clear" onClick={() => setSearch('')} aria-label={t('menuSearchClear')} className="flex h-10 w-10 shrink-0 items-center justify-center text-[#6B6154]">
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+          </div>
           <section data-testid="menu-shortcuts" className="border-b border-[#EBE0C8] bg-[#FBF7F0] px-4 py-3">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#6B6154]">{t('menuExtraOptions')}</p>
             <div className="cg-scroll-x flex gap-2 overflow-x-auto">
@@ -146,9 +176,9 @@ export default function MenuPage() {
               <button
                 key={cat.id}
                 data-testid={`menu-category-${cat.id}`}
-                onClick={() => setParams({ cat: cat.id })}
+                onClick={() => { setSearch(''); setParams({ cat: cat.id }); }}
                 className={`shrink-0 min-h-11 px-4 rounded-full text-sm font-bold transition-colors ${
-                  current?.id === cat.id
+                  !query && current?.id === cat.id
                     ? 'bg-[#1F1A15] text-white'
                     : 'bg-white border border-[#EBE0C8] text-[#6B6154] active:bg-[#F5EFE4]'
                 }`}
@@ -158,11 +188,20 @@ export default function MenuPage() {
             ))}
           </div>
 
-          {current && (
-            <div className="px-4 mt-4">
-              <p className="text-xs text-[#6B6154] leading-relaxed mb-4">{content('menuCategoryDescription', current.id, t(current.description))}</p>
+          {query && visibleCategories.length === 0 && (
+            <p data-testid="menu-search-empty" role="status" className="px-4 pt-8 text-center text-sm text-[#6B6154]">
+              {t('menuSearchEmpty')}
+            </p>
+          )}
+          {visibleCategories.map((category) => (
+            <div key={category.id} data-testid={`menu-results-${category.id}`} className="px-4 mt-4">
+              {query ? (
+                <h2 className="font-display font-bold text-[#1F1A15] mb-3">{content('menuCategory', category.id, category.name)}</h2>
+              ) : (
+                <p className="text-xs text-[#6B6154] leading-relaxed mb-4">{content('menuCategoryDescription', category.id, t(category.description))}</p>
+              )}
               <div className="space-y-3">
-                {current.items.map((item) => (
+                {category.items.map((item) => (
                   <div
                     key={item.id}
                     className="relative w-full rounded-2xl bg-white border border-[#EBE0C8] overflow-hidden flex"
@@ -216,7 +255,7 @@ export default function MenuPage() {
                 ))}
               </div>
             </div>
-          )}
+          ))}
         </>
       )}
 
