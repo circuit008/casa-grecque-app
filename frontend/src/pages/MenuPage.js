@@ -126,75 +126,76 @@ function MenuSearch({ menu, onClose }) {
       aria-modal="true"
       aria-label={t('menuSearchLabel')}
       data-testid="menu-search-screen"
-      className="fixed inset-x-0 z-[60] mx-auto flex w-full max-w-md flex-col bg-[#FBF7F0] shadow-xl"
-      style={{ top: viewport.top, height: viewport.height }}
+      className="fixed inset-0 z-[60] mx-auto w-full max-w-md bg-[#FBF7F0] shadow-xl"
       onKeyDown={(event) => { if (event.key === 'Escape') { if (selected) setSelected(null); else onClose(); } }}
     >
-      <div className="bg-[#E8862D] px-4 pb-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <div className="mb-3 flex items-center gap-2">
-          <button type="button" data-testid="menu-search-back" onClick={onClose} aria-label={t('Retour au menu')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white active:bg-black/10">
-            <ArrowLeft size={22} />
-          </button>
-          <h1 className="font-display text-lg font-bold text-[#1F1A15]">{t('menuSearchLabel')}</h1>
-        </div>
-        <form onSubmit={submit} role="search" className="flex items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
-          <Search size={18} className="shrink-0 text-[#6B6154]" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="search"
-            enterKeyHint="search"
-            data-testid="menu-search"
-            value={query}
-            onChange={(event) => { setQuery(event.target.value); setSubmitted(false); }}
-            placeholder={t('menuSearchPlaceholder')}
-            aria-label={t('menuSearchLabel')}
-            className="min-h-12 min-w-0 flex-1 bg-transparent text-base text-[#1F1A15] outline-none"
-          />
-          {query && (
-            <button type="button" data-testid="menu-search-clear" onClick={() => { setQuery(''); setSubmitted(false); inputRef.current?.focus(); }} aria-label={t('menuSearchClear')} className="flex h-10 w-10 shrink-0 items-center justify-center text-[#6B6154]">
-              <X size={18} />
+      <div className="relative flex flex-col" style={{ top: viewport.top, height: viewport.height }}>
+        <div className="bg-[#E8862D] px-4 pb-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+          <div className="mb-3 flex items-center gap-2">
+            <button type="button" data-testid="menu-search-back" onClick={onClose} aria-label={t('Retour au menu')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white active:bg-black/10">
+              <ArrowLeft size={22} />
             </button>
-          )}
-        </form>
-      </div>
-      <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[env(safe-area-inset-bottom)]">
-        {!query.trim() ? (
-          <p className="pt-6 text-sm text-[#6B6154]">{t('menuSearchHint')}</p>
-        ) : results.length === 0 ? (
-          <div data-testid="menu-search-empty" role="status" className="pt-10 text-center">
-            <p className="font-display text-lg font-bold text-[#1F1A15]">{t('menuSearchEmpty')}</p>
-            <p className="mt-2 text-sm text-[#6B6154]">{t('menuSearchTryAgain')}</p>
-            {submitted && (
-              <button type="button" onClick={onClose} data-testid="menu-search-return" className="mt-5 min-h-11 rounded-full bg-[#1F1A15] px-6 text-sm font-bold text-white">
-                {t('Retour au menu')}
+            <h1 className="font-display text-lg font-bold text-[#1F1A15]">{t('menuSearchLabel')}</h1>
+          </div>
+          <form onSubmit={submit} role="search" className="flex items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
+            <Search size={18} className="shrink-0 text-[#6B6154]" aria-hidden="true" />
+            <input
+              ref={inputRef}
+              type="search"
+              enterKeyHint="search"
+              data-testid="menu-search"
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); setSubmitted(false); }}
+              placeholder={t('menuSearchPlaceholder')}
+              aria-label={t('menuSearchLabel')}
+              className="min-h-12 min-w-0 flex-1 bg-transparent text-base text-[#1F1A15] outline-none"
+            />
+            {query && (
+              <button type="button" data-testid="menu-search-clear" onClick={() => { setQuery(''); setSubmitted(false); inputRef.current?.focus(); }} aria-label={t('menuSearchClear')} className="flex h-10 w-10 shrink-0 items-center justify-center text-[#6B6154]">
+                <X size={18} />
               </button>
             )}
-          </div>
-        ) : (
-          <>
-            <p className="pb-2 pt-5 text-xs font-bold uppercase tracking-wider text-[#6B6154]">{t(submitted ? 'menuSearchResults' : 'menuSearchSuggestions')}</p>
-            <div className="space-y-2 pb-4">
-              {results.map(({ item, category }) => (
-                <button
-                  type="button"
-                  key={`${category.id}-${item.id}`}
-                  data-testid={`menu-suggestion-${item.id}`}
-                  onClick={() => { inputRef.current?.blur(); setSelected(item); }}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-[#EBE0C8] bg-white p-2 text-left active:bg-[#FDF3E3]"
-                >
-                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F5EFE4]">
-                    <DishImage src={item.image} alt="" />
-                  </div>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold text-[#1F1A15]">{content('menuItem', item.id, item.name)}</span>
-                    <span className="mt-1 block text-xs text-[#6B6154]">{content('menuCategory', category.id, category.name)}</span>
-                  </span>
-                  <span className="shrink-0 text-sm font-bold text-[#E8862D]">{fmt(item.price)}</span>
+          </form>
+        </div>
+        <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[env(safe-area-inset-bottom)]">
+          {!query.trim() ? (
+            <p className="pt-6 text-sm text-[#6B6154]">{t('menuSearchHint')}</p>
+          ) : results.length === 0 ? (
+            <div data-testid="menu-search-empty" role="status" className="pt-10 text-center">
+              <p className="font-display text-lg font-bold text-[#1F1A15]">{t('menuSearchEmpty')}</p>
+              <p className="mt-2 text-sm text-[#6B6154]">{t('menuSearchTryAgain')}</p>
+              {submitted && (
+                <button type="button" onClick={onClose} data-testid="menu-search-return" className="mt-5 min-h-11 rounded-full bg-[#1F1A15] px-6 text-sm font-bold text-white">
+                  {t('Retour au menu')}
                 </button>
-              ))}
+              )}
             </div>
-          </>
-        )}
+          ) : (
+            <>
+              <p className="pb-2 pt-5 text-xs font-bold uppercase tracking-wider text-[#6B6154]">{t(submitted ? 'menuSearchResults' : 'menuSearchSuggestions')}</p>
+              <div className="space-y-2 pb-4">
+                {results.map(({ item, category }) => (
+                  <button
+                    type="button"
+                    key={`${category.id}-${item.id}`}
+                    data-testid={`menu-suggestion-${item.id}`}
+                    onClick={() => { inputRef.current?.blur(); setSelected(item); }}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-[#EBE0C8] bg-white p-2 text-left active:bg-[#FDF3E3]"
+                  >
+                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F5EFE4]">
+                      <DishImage src={item.image} alt="" />
+                    </div>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-[#1F1A15]">{content('menuItem', item.id, item.name)}</span>
+                      <span className="mt-1 block text-xs text-[#6B6154]">{content('menuCategory', category.id, category.name)}</span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold text-[#E8862D]">{fmt(item.price)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
       {selected && <ItemSheet item={selected} onClose={() => setSelected(null)} />}
     </div>
@@ -283,7 +284,7 @@ export default function MenuPage() {
             </div>
           </section>
 
-          <div className="sticky top-14 z-30 flex items-center gap-2 border-b border-[#EBE0C8] bg-[#FBF7F0]/95 py-3 pl-4 backdrop-blur-md">
+          <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-30 flex items-center gap-2 border-b border-[#EBE0C8] bg-[#FBF7F0]/95 py-3 pl-4 backdrop-blur-md">
             <button ref={searchButtonRef} type="button" data-testid="menu-search-open" onClick={() => toggleSearch(true)} aria-label={t('menuSearchLabel')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#EBE0C8] bg-white text-[#1F1A15] active:bg-[#F5EFE4]">
               <Search size={19} />
             </button>

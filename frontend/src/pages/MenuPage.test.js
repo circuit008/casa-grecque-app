@@ -144,3 +144,25 @@ test('browser back closes search without changing category', async () => {
     await cleanup();
   }
 });
+
+test('search background stays full-screen during keyboard viewport resizing', async () => {
+  const originalViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  const viewport = new EventTarget();
+  viewport.height = 800;
+  viewport.offsetTop = 0;
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  const { find, click, cleanup } = await renderMenu('fr');
+  try {
+    await click('menu-search-open');
+    viewport.height = 232;
+    await act(async () => viewport.dispatchEvent(new Event('resize')));
+    const screen = find('menu-search-screen');
+    expect(screen.classList.contains('inset-0')).toBe(true);
+    expect(screen.style.height).toBe('');
+    expect(screen.firstElementChild.style.height).toBe('232px');
+  } finally {
+    await cleanup();
+    if (originalViewport) Object.defineProperty(window, 'visualViewport', originalViewport);
+    else delete window.visualViewport;
+  }
+});
