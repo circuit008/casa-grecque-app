@@ -5,6 +5,7 @@ import { deleteAccount as deleteAccountRequest, updateAccountProfile } from '../
 import { Header } from '../components/AppShell';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LangContext';
+import { useNativeBack } from '../context/NativeBackContext';
 import { apiErrorMessage } from '../lib/utils';
 
 export default function AccountDetailsPage() {
@@ -38,6 +39,22 @@ export default function AccountDetailsPage() {
     });
     setEditing(false);
   };
+
+  const handleBack = () => {
+    if (deleting || saving) {
+      toast.info(t(saving ? 'savingAccountDetails' : 'deletingAccount'));
+      return;
+    }
+    if (confirmDelete) {
+      setConfirmDelete(false);
+    } else if (editing) {
+      const changed = form.name !== (user.name || '') || form.phone !== (user.phone || '') || form.address !== (user.address || '');
+      if (!changed || window.confirm(t('discardAccountChanges'))) cancelEditing();
+    } else {
+      navigate('/plus');
+    }
+  };
+  useNativeBack(handleBack, editing || confirmDelete, 1);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -106,7 +123,7 @@ export default function AccountDetailsPage() {
 
   return (
     <div data-testid="account-details-page">
-      <Header title="accountDetails" subtitle="accountDetailsDetail" back backTo="/plus" />
+      <Header title="accountDetails" subtitle="accountDetailsDetail" back backTo="/plus" onBack={handleBack} />
 
       {!editing ? (
         <section className="mx-4 mt-4 rounded-2xl border border-[#EBE0C8] bg-white p-4">

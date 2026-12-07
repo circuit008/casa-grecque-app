@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import useEmblaCarousel from 'embla-carousel-react';
 
 import { LOGO_BLACK, LOGO_TILE_FILE, LOGO_WHITE } from '../lib/images';
 import { useLang } from '../context/LangContext';
@@ -123,36 +124,27 @@ export function HScroll({ children, testid, className = '', gap = 'gap-3' }) {
 /** Auto-sliding banner carousel (like the rotating banners on casagrecque.ca). */
 export function HeroCarousel({ slides, interval = 5000 }) {
   const { t } = useLang();
-  const ref = useRef(null);
+  const [ref, carousel] = useEmblaCarousel({ loop: slides.length > 1, watchDrag: slides.length > 1 });
   const [index, setIndex] = useState(0);
   const paused = useRef(false);
   const resumeTimer = useRef(null);
 
-  const goTo = useCallback((i) => {
-    const el = ref.current;
-    if (!el) return;
-    const n = slides.length;
-    const next = ((i % n) + n) % n;
-    el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
-  }, [slides.length]);
+  useEffect(() => {
+    if (!carousel) return undefined;
+    const update = () => setIndex(carousel.selectedScrollSnap());
+    update();
+    carousel.on('select', update);
+    carousel.on('reInit', update);
+    return () => { carousel.off('select', update); carousel.off('reInit', update); };
+  }, [carousel]);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const onScroll = () => {
-      const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-      setIndex(i);
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, []);
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (!paused.current && document.visibilityState === 'visible') goTo(index + 1);
+    if (!carousel || slides.length < 2) return undefined;
+    const timer = setInterval(() => {
+      if (!paused.current && document.visibilityState === 'visible') carousel.scrollNext();
     }, interval);
-    return () => clearInterval(t);
-  }, [index, interval, goTo]);
+    return () => clearInterval(timer);
+  }, [carousel, interval, slides.length]);
 
   const pause = () => {
     paused.current = true;
@@ -168,33 +160,36 @@ export function HeroCarousel({ slides, interval = 5000 }) {
     <section className="relative bg-[#FDF3E3]" data-testid="home-hero-carousel">
       <div
         ref={ref}
-        className="cg-scroll-x flex overflow-x-auto snap-x snap-mandatory"
-        onTouchStart={pause}
-        onTouchEnd={resume}
+        className="overflow-hidden touch-pan-y"
+        onPointerDown={pause}
+        onPointerUp={resume}
+        onPointerCancel={resume}
         onMouseEnter={pause}
         onMouseLeave={resume}
       >
-        {slides.map((s, i) => (
-          <Link
-            key={s.id}
-            to={s.to}
-            data-testid={`hero-slide-${s.id}`}
-            className="relative shrink-0 w-full snap-center block aspect-[800/1155] md:aspect-[5/2]"
-            aria-label={t(s.alt)}
-            draggable={false}
-          >
-            <picture>
-              <source media="(min-width: 768px)" srcSet={s.desktop} />
-              <img
-                src={s.mobile}
-                alt={t(s.alt)}
-                draggable={false}
-                className="absolute inset-0 w-full h-full object-cover"
-                loading={i === 0 ? 'eager' : 'lazy'}
-              />
-            </picture>
-          </Link>
-        ))}
+        <div className="flex">
+          {slides.map((s, i) => (
+            <Link
+              key={s.id}
+              to={s.to}
+              data-testid={`hero-slide-${s.id}`}
+              className="relative shrink-0 w-full block aspect-[800/1155] md:aspect-[5/2]"
+              aria-label={t(s.alt)}
+              draggable={false}
+            >
+              <picture>
+                <source media="(min-width: 768px)" srcSet={s.desktop} />
+                <img
+                  src={s.mobile}
+                  alt={t(s.alt)}
+                  draggable={false}
+                  className="absolute inset-0 w-full h-full object-cover"
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                />
+              </picture>
+            </Link>
+          ))}
+        </div>
       </div>
       <div className="absolute bottom-3 inset-x-0 flex justify-center gap-2">
         {slides.map((s, i) => (
@@ -202,7 +197,7 @@ export function HeroCarousel({ slides, interval = 5000 }) {
             key={s.id}
             type="button"
             data-testid={`hero-dot-${i}`}
-            onClick={() => { pause(); goTo(i); resume(); }}
+            onClick={() => { pause(); carousel?.scrollTo(i); resume(); }}
             aria-label={t('Bannière {number}', { number: i + 1 })}
             className={`h-2.5 rounded-full transition-all ${i === index ? 'w-6 bg-[#E8862D]' : 'w-2.5 bg-white/80 border border-black/10'}`}
           />

@@ -1,14 +1,25 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import useEmblaCarousel from 'embla-carousel-react';
 import { HeroCarousel } from './Media';
 
+const mockCarousel = {
+  selectedScrollSnap: jest.fn(() => 0),
+  on: jest.fn(),
+  off: jest.fn(),
+  scrollNext: jest.fn(),
+  scrollTo: jest.fn(),
+};
+jest.mock('embla-carousel-react', () => jest.fn(() => [jest.fn(), mockCarousel]));
 jest.mock('react-router-dom', () => ({ Link: ({ children, ...props }) => <a href={props.to}>{children}</a> }));
 jest.mock('../context/LangContext', () => ({ useLang: () => ({ t: (value) => value }) }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-test('hero rotates automatically and retains dot navigation without arrow buttons', async () => {
+test('hero enables looping while keeping automatic rotation and dot navigation', async () => {
   jest.useFakeTimers();
+  useEmblaCarousel.mockImplementation(() => [jest.fn(), mockCarousel]);
+  mockCarousel.selectedScrollSnap.mockReturnValue(0);
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -18,18 +29,13 @@ test('hero rotates automatically and retains dot navigation without arrow button
   ];
   try {
     await act(async () => root.render(<HeroCarousel slides={slides} />));
-    const carousel = container.querySelector('[data-testid="home-hero-carousel"]');
-    const scroller = carousel.firstElementChild;
-    Object.defineProperty(scroller, 'clientWidth', { value: 320 });
-    scroller.scrollTo = jest.fn();
-
+    expect(useEmblaCarousel).toHaveBeenCalledWith({ loop: true, watchDrag: true });
     expect(container.querySelector('[data-testid="hero-prev"]')).toBeNull();
     expect(container.querySelector('[data-testid="hero-next"]')).toBeNull();
     await act(async () => jest.advanceTimersByTime(5000));
-    expect(scroller.scrollTo).toHaveBeenCalledWith({ left: 320, behavior: 'smooth' });
-    scroller.scrollTo.mockClear();
+    expect(mockCarousel.scrollNext).toHaveBeenCalled();
     await act(async () => container.querySelector('[data-testid="hero-dot-1"]').click());
-    expect(scroller.scrollTo).toHaveBeenCalledWith({ left: 320, behavior: 'smooth' });
+    expect(mockCarousel.scrollTo).toHaveBeenCalledWith(1);
   } finally {
     await act(async () => root.unmount());
     container.remove();

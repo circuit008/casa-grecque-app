@@ -95,12 +95,12 @@ The browser reads menu and promo data directly from Supabase using the public an
 
 **Components (`components/`)**
 - `AppShell.js` — the mobile frame: sticky `Header`, bottom tab bar (Accueil, Menu, Réserver, Offres, Panier, Plus), offline banner, cart badge. Language selection is in the More page.
-- `Media.js` — image helpers: dish photo / logo fallback, hero carousel, sliders, promo cards.
+- `Media.js` — image helpers: dish photo / logo fallback, looping hero carousel, sliders, promo cards.
 - `lib/images.js` — remote artwork (home banners, content logos, kids page) as Supabase Storage paths. The bundled header wordmark and app icons live in `public/icons/`. Change `IMAGES_BASE` to move buckets.
 
 **Pages (`pages/`)** — one screen per file
 - `HomePage.js` — hero (rotating banner + Casa Grecque logo), marquee, "Apportez votre vin" card, slidable food-menu carousel, offers, gift-card and catering promotions, Club Casa, and location details.
-- `MenuPage.js` — dish-name search across categories, quick links to the kids menu, gift cards, and catering, sticky food-category pills, dish cards, and add-to-cart detail sheet.
+- `MenuPage.js` — dedicated dish search with typo-tolerant suggestions across categories, quick links to the kids menu, gift cards, and catering, sticky food-category pills, dish cards, and add-to-cart detail sheet.
 - `KidsMenuPage.js` — the kids' menu screen (linked from the kids promo card).
 - `CartPage.js` — cart line items, choose-location-first checkout, Quebec tax totals, payment-method picker (pay-at-pickup vs demo card), order-hours enforcement, and confirmation.
 - `OrdersPage.js` — order history (device-local for guests, account-based when signed in) with one-tap reorder and live "Prête à ramasser!" status.

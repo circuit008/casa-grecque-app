@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Baby, Gift, Plus, Minus, X, Star, Heart, Search, UtensilsCrossed } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Baby, Gift, Plus, Minus, X, Star, Heart, Search, UtensilsCrossed } from 'lucide-react';
 import { fetchMenu } from '../api';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useLang } from '../context/LangContext';
+import { useNativeBack } from '../context/NativeBackContext';
 import { Header } from '../components/AppShell';
 import { DishImage } from '../components/Media';
+import { searchMenu } from '../lib/menuSearch';
 
 const fmt = (n) => `${n.toFixed(2).replace('.', ',')} $`;
-const normalizeSearch = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const MENU_SHORTCUTS = [
   { to: '/menu-enfants', label: 'Menu pour enfants', icon: Baby, id: 'kids' },
   { to: '/cartes-cadeaux', label: 'Cartes-cadeaux', icon: Gift, id: 'gift-cards' },
@@ -20,6 +21,7 @@ export function ItemSheet({ item, onClose }) {
   const { addItem } = useCart();
   const { t, content } = useLang();
   const [qty, setQty] = useState(1);
+  useNativeBack(onClose, true, 2);
 
   useEffect(() => {
     document.body.style.overflow = 'hidden';
@@ -82,6 +84,123 @@ export function ItemSheet({ item, onClose }) {
   );
 }
 
+function MenuSearch({ menu, onClose }) {
+  const { t, content } = useLang();
+  const [query, setQuery] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const inputRef = useRef(null);
+  useNativeBack(onClose, true, 1);
+  const [viewport, setViewport] = useState(() => ({
+    height: window.visualViewport?.height || window.innerHeight,
+    top: window.visualViewport?.offsetTop || 0,
+  }));
+  const results = useMemo(() => searchMenu(menu, query, content), [menu, query, content]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    const updateViewport = () => setViewport({
+      height: window.visualViewport?.height || window.innerHeight,
+      top: window.visualViewport?.offsetTop || 0,
+    });
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener('resize', updateViewport);
+    visualViewport?.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      visualViewport?.removeEventListener('resize', updateViewport);
+      visualViewport?.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+    };
+  }, []);
+
+  const submit = (event) => {
+    event.preventDefault();
+    setSubmitted(true);
+    inputRef.current?.blur();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('menuSearchLabel')}
+      data-testid="menu-search-screen"
+      className="fixed inset-x-0 z-[60] mx-auto flex w-full max-w-md flex-col bg-[#FBF7F0] shadow-xl"
+      style={{ top: viewport.top, height: viewport.height }}
+      onKeyDown={(event) => { if (event.key === 'Escape') { if (selected) setSelected(null); else onClose(); } }}
+    >
+      <div className="bg-[#E8862D] px-4 pb-4 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <div className="mb-3 flex items-center gap-2">
+          <button type="button" data-testid="menu-search-back" onClick={onClose} aria-label={t('Retour au menu')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white active:bg-black/10">
+            <ArrowLeft size={22} />
+          </button>
+          <h1 className="font-display text-lg font-bold text-[#1F1A15]">{t('menuSearchLabel')}</h1>
+        </div>
+        <form onSubmit={submit} role="search" className="flex items-center gap-2 rounded-xl bg-white px-3 shadow-sm">
+          <Search size={18} className="shrink-0 text-[#6B6154]" aria-hidden="true" />
+          <input
+            ref={inputRef}
+            type="search"
+            enterKeyHint="search"
+            data-testid="menu-search"
+            value={query}
+            onChange={(event) => { setQuery(event.target.value); setSubmitted(false); }}
+            placeholder={t('menuSearchPlaceholder')}
+            aria-label={t('menuSearchLabel')}
+            className="min-h-12 min-w-0 flex-1 bg-transparent text-base text-[#1F1A15] outline-none"
+          />
+          {query && (
+            <button type="button" data-testid="menu-search-clear" onClick={() => { setQuery(''); setSubmitted(false); inputRef.current?.focus(); }} aria-label={t('menuSearchClear')} className="flex h-10 w-10 shrink-0 items-center justify-center text-[#6B6154]">
+              <X size={18} />
+            </button>
+          )}
+        </form>
+      </div>
+      <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[env(safe-area-inset-bottom)]">
+        {!query.trim() ? (
+          <p className="pt-6 text-sm text-[#6B6154]">{t('menuSearchHint')}</p>
+        ) : results.length === 0 ? (
+          <div data-testid="menu-search-empty" role="status" className="pt-10 text-center">
+            <p className="font-display text-lg font-bold text-[#1F1A15]">{t('menuSearchEmpty')}</p>
+            <p className="mt-2 text-sm text-[#6B6154]">{t('menuSearchTryAgain')}</p>
+            {submitted && (
+              <button type="button" onClick={onClose} data-testid="menu-search-return" className="mt-5 min-h-11 rounded-full bg-[#1F1A15] px-6 text-sm font-bold text-white">
+                {t('Retour au menu')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <p className="pb-2 pt-5 text-xs font-bold uppercase tracking-wider text-[#6B6154]">{t(submitted ? 'menuSearchResults' : 'menuSearchSuggestions')}</p>
+            <div className="space-y-2 pb-4">
+              {results.map(({ item, category }) => (
+                <button
+                  type="button"
+                  key={`${category.id}-${item.id}`}
+                  data-testid={`menu-suggestion-${item.id}`}
+                  onClick={() => { inputRef.current?.blur(); setSelected(item); }}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-[#EBE0C8] bg-white p-2 text-left active:bg-[#FDF3E3]"
+                >
+                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#F5EFE4]">
+                    <DishImage src={item.image} alt="" />
+                  </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-[#1F1A15]">{content('menuItem', item.id, item.name)}</span>
+                    <span className="mt-1 block text-xs text-[#6B6154]">{content('menuCategory', category.id, category.name)}</span>
+                  </span>
+                  <span className="shrink-0 text-sm font-bold text-[#E8862D]">{fmt(item.price)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+      {selected && <ItemSheet item={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}
+
 export default function MenuPage() {
   const { t, content } = useLang();
   const { addItem } = useCart();
@@ -89,9 +208,12 @@ export default function MenuPage() {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
-  const [search, setSearch] = useState('');
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const searchButtonRef = useRef(null);
   const activeCat = params.get('cat');
+  const searchOpen = params.get('search') === '1';
 
   useEffect(() => {
     fetchMenu().then((d) => setMenu(d.categories)).catch((err) => setError(err.message || 'Impossible de charger le menu. Vérifiez votre connexion et réessayez.'));
@@ -101,19 +223,28 @@ export default function MenuPage() {
     if (!menu) return null;
     return menu.find((c) => c.id === activeCat) || menu[0];
   }, [menu, activeCat]);
-  const query = normalizeSearch(search);
-  const visibleCategories = query
-    ? (menu || []).map((category) => ({
-      ...category,
-      items: category.items.filter((item) =>
-        [item.name, content('menuItem', item.id, item.name)]
-          .some((name) => normalizeSearch(name).includes(query))),
-    })).filter((category) => category.items.length > 0)
-    : current ? [current] : [];
-
   useEffect(() => {
-    if (menu && !activeCat) setParams({ cat: menu[0].id }, { replace: true });
-  }, [menu, activeCat, setParams]);
+    if (menu?.length && !activeCat) {
+      const next = new URLSearchParams(params);
+      next.set('cat', menu[0].id);
+      setParams(next, { replace: true, state: location.state });
+    }
+  }, [menu, activeCat, params, setParams, location.state]);
+
+  const toggleSearch = (open) => {
+    const next = new URLSearchParams(params);
+    if (open) {
+      next.set('search', '1');
+      setParams(next, { state: { ...location.state, menuSearchOpened: true } });
+    } else {
+      if (location.state?.menuSearchOpened) navigate(-1);
+      else {
+        next.delete('search');
+        setParams(next, { replace: true });
+      }
+      searchButtonRef.current?.focus();
+    }
+  };
 
   return (
     <div data-testid="menu-page">
@@ -135,25 +266,6 @@ export default function MenuPage() {
 
       {menu && (
         <>
-          <div className="px-4 pt-4">
-            <div className="flex items-center gap-2 rounded-xl border border-[#EBE0C8] bg-white px-3">
-              <Search size={18} className="shrink-0 text-[#6B6154]" aria-hidden="true" />
-              <input
-                type="search"
-                data-testid="menu-search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t('menuSearchPlaceholder')}
-                aria-label={t('menuSearchLabel')}
-                className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-[#1F1A15] outline-none"
-              />
-              {search && (
-                <button type="button" data-testid="menu-search-clear" onClick={() => setSearch('')} aria-label={t('menuSearchClear')} className="flex h-10 w-10 shrink-0 items-center justify-center text-[#6B6154]">
-                  <X size={18} />
-                </button>
-              )}
-            </div>
-          </div>
           <section data-testid="menu-shortcuts" className="border-b border-[#EBE0C8] bg-[#FBF7F0] px-4 py-3">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#6B6154]">{t('menuExtraOptions')}</p>
             <div className="cg-scroll-x flex gap-2 overflow-x-auto">
@@ -171,37 +283,33 @@ export default function MenuPage() {
             </div>
           </section>
 
-          <div className="cg-scroll-x sticky top-14 z-30 bg-[#FBF7F0]/95 backdrop-blur-md border-b border-[#EBE0C8] flex gap-2 overflow-x-auto px-4 py-3">
-            {menu.map((cat) => (
-              <button
-                key={cat.id}
-                data-testid={`menu-category-${cat.id}`}
-                onClick={() => { setSearch(''); setParams({ cat: cat.id }); }}
-                className={`shrink-0 min-h-11 px-4 rounded-full text-sm font-bold transition-colors ${
-                  !query && current?.id === cat.id
-                    ? 'bg-[#1F1A15] text-white'
-                    : 'bg-white border border-[#EBE0C8] text-[#6B6154] active:bg-[#F5EFE4]'
-                }`}
-              >
-                {content('menuCategory', cat.id, cat.name)}
-              </button>
-            ))}
+          <div className="sticky top-14 z-30 flex items-center gap-2 border-b border-[#EBE0C8] bg-[#FBF7F0]/95 py-3 pl-4 backdrop-blur-md">
+            <button ref={searchButtonRef} type="button" data-testid="menu-search-open" onClick={() => toggleSearch(true)} aria-label={t('menuSearchLabel')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#EBE0C8] bg-white text-[#1F1A15] active:bg-[#F5EFE4]">
+              <Search size={19} />
+            </button>
+            <div className="cg-scroll-x flex min-w-0 flex-1 gap-2 overflow-x-auto pr-4">
+              {menu.map((cat) => (
+                <button
+                  key={cat.id}
+                  data-testid={`menu-category-${cat.id}`}
+                  onClick={() => setParams({ cat: cat.id })}
+                  className={`shrink-0 min-h-11 px-4 rounded-full text-sm font-bold transition-colors ${
+                    current?.id === cat.id
+                      ? 'bg-[#1F1A15] text-white'
+                      : 'bg-white border border-[#EBE0C8] text-[#6B6154] active:bg-[#F5EFE4]'
+                  }`}
+                >
+                  {content('menuCategory', cat.id, cat.name)}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {query && visibleCategories.length === 0 && (
-            <p data-testid="menu-search-empty" role="status" className="px-4 pt-8 text-center text-sm text-[#6B6154]">
-              {t('menuSearchEmpty')}
-            </p>
-          )}
-          {visibleCategories.map((category) => (
-            <div key={category.id} data-testid={`menu-results-${category.id}`} className="px-4 mt-4">
-              {query ? (
-                <h2 className="font-display font-bold text-[#1F1A15] mb-3">{content('menuCategory', category.id, category.name)}</h2>
-              ) : (
-                <p className="text-xs text-[#6B6154] leading-relaxed mb-4">{content('menuCategoryDescription', category.id, t(category.description))}</p>
-              )}
+          {current && (
+            <div className="px-4 mt-4">
+              <p className="text-xs text-[#6B6154] leading-relaxed mb-4">{content('menuCategoryDescription', current.id, t(current.description))}</p>
               <div className="space-y-3">
-                {category.items.map((item) => (
+                {current.items.map((item) => (
                   <div
                     key={item.id}
                     className="relative w-full rounded-2xl bg-white border border-[#EBE0C8] overflow-hidden flex"
@@ -255,10 +363,11 @@ export default function MenuPage() {
                 ))}
               </div>
             </div>
-          ))}
+          )}
         </>
       )}
 
+      {menu && searchOpen && <MenuSearch menu={menu} onClose={() => toggleSearch(false)} />}
       {selected && <ItemSheet item={selected} onClose={() => setSelected(null)} />}
     </div>
   );

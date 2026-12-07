@@ -35,7 +35,7 @@ export function OfflineBanner() {
   );
 }
 
-export function Header({ title, subtitle, back, backTo, right, centeredLogo = false }) {
+export function Header({ title, subtitle, back, backTo, onBack, right, centeredLogo = false }) {
   const navigate = useNavigate();
   const { t } = useLang();
   return (
@@ -44,7 +44,7 @@ export function Header({ title, subtitle, back, backTo, right, centeredLogo = fa
         {back && (
           <button
             data-testid="back-button"
-            onClick={() => navigate(backTo || -1)}
+            onClick={() => onBack ? onBack() : navigate(backTo || -1)}
             className="min-w-11 min-h-11 -ml-2 flex items-center justify-center rounded-full active:opacity-70"
             aria-label={t('Retour')}
           >
