@@ -1,0 +1,11 @@
+{
+  "appId": "com.casagrecque.demo",
+  "appName": "Casa Grecque",
+  "webDir": "build",
+  "loggingBehavior": "none",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

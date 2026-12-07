@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import { useEffect, useRef } from 'react';
+import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Toaster, toast } from 'sonner';
 import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { LangProvider } from './context/LangContext';
+import { NativeBackProvider } from './context/NativeBackProvider';
 import { useLenis } from './hooks/useLenis';
 import { AppShell, Header } from './components/AppShell';
 import { useLang } from './context/LangContext';
@@ -27,10 +30,56 @@ import AllergensPage from './pages/AllergensPage';
 import LegalPage from './pages/LegalPage';
 import AuthCallback from './pages/AuthCallback';
 import KidsMenuPage from './pages/KidsMenuPage';
+import { googleSession } from './api';
+import { exchangeNativeGoogleCode, isNativeGoogleCallback } from './lib/nativeGoogleAuth';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
+
+function NativeAuthCallback() {
+  const handled = useRef(new Set());
+  const navigate = useNavigate();
+  const { signIn } = useAuth();
+  const { t } = useLang();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    let listener;
+    const handleUrl = async ({ url }) => {
+      if (!isNativeGoogleCallback(url) || handled.current.has(url)) return;
+      handled.current.add(url);
+      try {
+        const tokens = await exchangeNativeGoogleCode(url);
+        const result = await googleSession(tokens);
+        signIn(result);
+        toast.success(t('Bonjour {name}!', { name: result.user.name || '' }));
+        navigate('/plus', { replace: true });
+      } catch {
+        toast.error(t('Connexion Google impossible. Réessayez.'));
+        navigate('/compte', { replace: true });
+      }
+    };
+    CapacitorApp.addListener('appUrlOpen', handleUrl).then((handle) => {
+      if (!active) {
+        handle.remove();
+        return;
+      }
+      listener = handle;
+      return CapacitorApp.getLaunchUrl().then((launch) => {
+        if (active && launch?.url) handleUrl(launch);
+      });
+    }).catch(() => {
+      toast.error(t('Connexion Google impossible. Réessayez.'));
+    });
+    return () => {
+      active = false;
+      if (listener) listener.remove();
+    };
+  }, [navigate, signIn, t]);
   return null;
 }
 
@@ -93,8 +142,11 @@ export default function App() {
         <AuthProvider>
           <LangProvider>
             <BrowserRouter>
-              <ScrollToTop />
-              <AppRouter />
+              <NativeBackProvider>
+                <ScrollToTop />
+                <NativeAuthCallback />
+                <AppRouter />
+              </NativeBackProvider>
             </BrowserRouter>
           </LangProvider>
         </AuthProvider>

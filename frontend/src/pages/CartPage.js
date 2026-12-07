@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { Minus, Plus, Trash2, ShoppingBag, CheckCircle2, CreditCard, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '../lib/utils';
@@ -17,6 +18,7 @@ const fmt = (n) => `${n.toFixed(2).replace('.', ',')} $`;
 
 export default function CartPage() {
   const { t, lang } = useLang();
+  const navigate = useNavigate();
   const { items, updateQty, removeItem, clearCart } = useCart();
   const { user, updateProfile } = useAuth();
   const [now, setNow] = useState(() => new Date());
@@ -73,6 +75,11 @@ export default function CartPage() {
       toast.error(t('Numéro de carte invalide.'));
       return;
     }
+    const checkoutOrigin = Capacitor.isNativePlatform() ? process.env.REACT_APP_WEB_ORIGIN : window.location.origin;
+    if (paymentMethod === 'card' && !checkoutOrigin) {
+      toast.error(t('nativeCheckoutConfigError'));
+      return;
+    }
     setPlacing(true);
     try {
       const payload = {
@@ -105,9 +112,13 @@ export default function CartPage() {
       }
       if (!reuseOrder) saveOrderToHistory(order);
       if (paymentMethod === 'card') {
-        const checkout = await demoCheckout(order.order_number, cardNumber, window.location.origin);
+        const checkout = await demoCheckout(order.order_number, cardNumber, checkoutOrigin);
         clearCart();
-        window.location.href = checkout.checkout_url;
+        if (Capacitor.isNativePlatform()) {
+          navigate(`/payment/success?session_id=${encodeURIComponent(checkout.session_id)}`);
+        } else {
+          window.location.href = checkout.checkout_url;
+        }
         return;
       }
       setConfirmation(order);

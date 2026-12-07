@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { Capacitor } from '@capacitor/core';
 import { apiErrorMessage } from '../lib/utils';
 import { LogIn, UserPlus } from 'lucide-react';
 import { signup, login } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LangContext';
 import { Header } from '../components/AppShell';
+import { startNativeGoogleSignIn } from '../lib/nativeGoogleAuth';
 
 export default function AccountPage() {
   const { user, loading, signIn } = useAuth();
@@ -21,9 +23,15 @@ export default function AccountPage() {
     if (!loading && user) navigate('/plus', { replace: true });
   }, [loading, user, navigate]);
 
-  // Native Supabase Google OAuth — goes through /api/auth/google, which starts the
-  // flow with YOUR Google consent screen (configured in Supabase → Authentication → Providers).
-  const googleSignIn = () => {
+  const googleSignIn = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await startNativeGoogleSignIn();
+      } catch {
+        toast.error(t('Connexion Google impossible. Réessayez.'));
+      }
+      return;
+    }
     const base = (process.env.REACT_APP_BACKEND_URL || '').replace(/\/+$/, '');
     window.location.href = `${base}/api/auth/google`;
   };

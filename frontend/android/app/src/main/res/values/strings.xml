@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Casa Grecque</string>
+    <string name="title_activity_main">Casa Grecque</string>
+    <string name="package_name">com.casagrecque.demo</string>
+    <string name="custom_url_scheme">com.casagrecque.demo</string>
+</resources>

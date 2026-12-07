@@ -193,7 +193,22 @@ This project is a mobile-first web app with PWA support, not an Expo/React Nativ
 3. Enter the Google Client ID and Client Secret in Supabase's Google provider settings. In Supabase **URL Configuration**, allow `http://localhost:3000/compte` and, after deployment, `https://<app-domain>/compte`.
 4. Configure the backend's Supabase variables and `CORS_ORIGINS` for the frontend origin. Google credentials belong in Supabase; do not put the Google Client Secret in frontend variables or `backend/.env`.
 
-To install it on a phone, deploy the frontend and backend over HTTPS, set `REACT_APP_BACKEND_URL` to a backend URL reachable by the phone (not `localhost`), and include the deployed frontend origin in `CORS_ORIGINS`. Open the site on the phone and choose **Add to Home Screen** (iPhone/Safari) or **Install app** (Android/Chrome). Expo is only needed if this project is later converted into a native app.
+To install the web app, deploy the frontend and backend over HTTPS, set `REACT_APP_BACKEND_URL` to a backend URL reachable by the phone (not `localhost`), and include the deployed frontend origin in `CORS_ORIGINS`. Open the site on the phone and choose **Add to Home Screen** (iPhone/Safari) or **Install app** (Android/Chrome).
+
+### Android debug build (in progress)
+
+The Capacitor Android project bundles the frontend under `com.casagrecque.demo`. Sign-in and navigation have been checked on a device; live checkout has not been tested end-to-end. From PowerShell in `frontend`, configure the public Supabase variables in `.env`, then run:
+
+```powershell
+$env:REACT_APP_BACKEND_URL = 'https://your-backend.example'
+$env:REACT_APP_WEB_ORIGIN = 'https://your-frontend.example'
+corepack yarn build
+corepack yarn capacitor sync android
+cd android
+.\gradlew.bat assembleDebug
+```
+
+Set `JAVA_HOME` and `ANDROID_HOME` to the Android Studio JDK and Android SDK if necessary. Android Back closes the current search or item sheet first, then follows parent screens to Home and exits from Home; unsaved account edits require confirmation before they are discarded. The web origin must be allowed by the backend for demo checkout. Google sign-in requires `com.casagrecque.demo://login-callback` in Supabase's allowed redirect URLs; it has been added to the existing project with approval. Obtain approval before modifying any other shared or production project. The Android sign-in uses an external browser and PKCE. If Android terminates the app during sign-in, retry the sign-in flow. The resulting debug APK must not be considered ready until sign-in, sessions, checkout, navigation, permissions, and links have been tested on Android without creating unapproved production records.
 
 ---
 
